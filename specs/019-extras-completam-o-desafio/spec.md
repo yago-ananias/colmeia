@@ -2,7 +2,7 @@
 
 **Feature Branch**: `019-extras-completam-o-desafio`
 **Created**: 2026-10-12
-**Status**: Implementado no projeto e no Artifact; vai ao site quando YAGO disser "pode enviar"
+**Status**: No ar no Artifact e no site desde 12/10/2026 (commit cc6df54)
 **Input**: YAGO (12/10/2026, depois da spec 018): "passar não, mas assim q atingir o número exato o desafio termina. ex: 64 de 64. As extras somam para finalizar o desafio".
 
 ## User Story 1 - Terminar o desafio com as extras (P1)
