@@ -7,4 +7,4 @@
 - [X] T005 `test.js`: seção da spec 020
 - [X] T006 `REGRAS.md`
 - [X] T007 Montar, rodar a suíte inteira, conferir em celular e computador nos dois temas
-- [ ] T008 YAGO confirmar o envio; publicar no site e no Artifact
+- [x] T008 YAGO confirmar o envio; publicar no site e no Artifact

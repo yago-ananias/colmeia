@@ -2,7 +2,7 @@
 
 **Feature Branch**: `claude/project-thread-vrkl04`
 **Created**: 2026-12-29
-**Status**: Pronta e testada, aguardando YAGO para ir ao site
+**Status**: Enviada ao site e ao Artifact em 29/12/2026 (PR 2), depois do "pode enviar" de YAGO
 **Input**: YAGO (29/12/2026, chat do projeto): "Pode", em resposta à proposta de corrigir as três quebras principais da revisão (palavras comuns recusadas, Enviar abaixo da tela no iPhone, duas abas apagando progresso), tirar palavras que não deviam valer e abrir o jogo no desafio em que a pessoa parou.
 
 Itens da revisão: Q1, Q2, Q3, Q4, Q11 e M1 (`/mnt/project-files/revisoes/revisao-colmeia-2026-12-29.md`).
