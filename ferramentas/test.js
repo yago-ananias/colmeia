@@ -546,6 +546,105 @@ const ok = (cond, msg) => { console.log((cond ? "  ok   " : "  FALHOU ") + msg);
     await q.close();
   }
 
+  console.log("Pacote da revisão de 29/12 (spec 020)");
+  {
+    const dia = Math.round((new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) - new Date(2026, 9, 1)) / 864e5) + 1;
+    // o mesmo navegador (contexto) com uma ou mais abas; store entra só na primeira abertura
+    const nav = async (store = {}, opts = {}) => {
+      const c = await browser.newContext({ viewport: { width: 1200, height: 900 }, ...opts });
+      const s = await c.newPage(); await s.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+      await s.goto(url); await s.evaluate(st => { localStorage.clear(); localStorage.setItem("colmeia:seenHelp", "true"); for (const [k, v] of Object.entries(st)) localStorage.setItem("colmeia:" + k, JSON.stringify(v)); }, store);
+      await s.close();
+      const aba = async () => { const q = await c.newPage(); q.on("pageerror", e => errors.push(e.message)); await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); await q.goto(url); await q.waitForTimeout(150); return q; };
+      return { c, aba };
+    };
+    const joga = async (q, ws) => { for (const w of ws) { await q.keyboard.type(w); await q.keyboard.press("Enter"); } await q.waitForTimeout(80); };
+    const salvo = (q, k) => q.evaluate(k => JSON.parse(localStorage.getItem("colmeia:" + k)), k);
+    const titulo = q => q.$eval("#foundtitle", e => e.textContent);
+    const ativo = q => q.evaluate(() => (document.querySelector('#dailies button[aria-pressed="true"] b') || document.querySelector('.modes button[aria-pressed="true"]')).textContent);
+    const cod = [0, 1, 2].map(k => day.codes[k]), W = day.words;
+
+    // palavras
+    const val = await p.evaluate(() => { const n = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); const L = new Set(WORDS), E = new Set(EXTRA);
+      return { faltam: "outono taça coelho romã lava fofoca tosse chama toca vale tira gosto seis treze vinte oitenta noventa".split(" ").filter(w => !L.has(n(w))), sobram: "floor madagascar roadie andrei aluguer lesoto mossoro faustao tiatira pissa".split(" ").filter(w => L.has(w) || E.has(w)), roma: DISP.roma }; });
+    ok(!val.faltam.length, "palavras comuns que eram recusadas valem (outono, taça, coelho, tosse, chama, seis, vinte...)" + (val.faltam.length ? ": faltam " + val.faltam : ""));
+    ok(!val.sobram.length, "floor, Madagascar, roadie, Lesoto e outras saíram da lista e das extras" + (val.sobram.length ? ": sobram " + val.sobram : ""));
+    ok(val.roma === "romã", "romã aparece com acento");
+
+    // celular baixo: Enviar visível sem rolar, no começo do desafio e no nível mais alto
+    for (const [w, h] of [[390, 664], [375, 667], [360, 640]]) for (const cheio of [false, true]) {
+      const t = await nav(cheio ? { ["d" + dia + "-0"]: { code: cod[0], found: W[0].slice(0, W[0].length - 1), extra: [], bonus: 99, clues: [], hintsUsed: 0, gaveUp: false } } : {}, { viewport: { width: w, height: h } });
+      const q = await t.aba(), b = await q.$eval("#b-enter", e => Math.round(e.getBoundingClientRect().bottom)), sw = await q.evaluate(() => document.documentElement.scrollWidth);
+      ok(b <= h && sw <= w, `${w}×${h}${cheio ? " no nível mais alto" : ""}: Enviar visível sem rolar (termina em ${b}px)`);
+      await t.c.close();
+    }
+
+    // duas abas no mesmo desafio: nada se perde
+    let t = await nav({ stats: { streak: 5, lastDay: dia - 2, best: 50, pangs: 2, badges: ["pang"] } });
+    let a = await t.aba(), b = await t.aba();
+    await joga(a, W[0].slice(0, 4)); await joga(b, W[0].slice(4, 5));
+    let sv = await salvo(a, "d" + dia + "-0");
+    ok(W[0].slice(0, 5).every(w => sv.found.includes(w)), `duas abas: 4 palavras numa e 1 na outra ficam as 5 salvas (${sv.found.length})`);
+    ok((await titulo(a)).startsWith("5 de"), "a outra aba mostra as palavras na hora");
+    await t.c.close();
+    // sem o aviso entre abas (aba congelada no celular), a jogada relê o que está salvo antes de gravar
+    t = await nav({ stats: { streak: 5, lastDay: dia - 2, best: 50, pangs: 2, badges: ["pang"] } });
+    a = await t.aba(); await a.evaluate(() => addEventListener("storage", e => e.stopImmediatePropagation(), true));
+    b = await t.aba();
+    await a.evaluate(() => { window.__antes = document.getElementById("foundtitle").textContent; });
+    await b.evaluate(([k, v, s]) => { localStorage.setItem(k, v); localStorage.setItem("colmeia:stats", s); }, ["colmeia:d" + dia + "-0", JSON.stringify({ code: cod[0], found: W[0].slice(0, 4), extra: [], bonus: 7, clues: [], hintsUsed: 1, gaveUp: false }), JSON.stringify({ streak: 6, lastDay: dia - 1, best: 300, pangs: 9, badges: ["pang", "rainha"] })]);
+    await joga(a, W[0].slice(4, 5));
+    sv = await salvo(a, "d" + dia + "-0"); let st = await salvo(a, "stats");
+    ok(sv.found.length === 5 && sv.hintsUsed === 1 && sv.bonus >= 7, `aba antiga junta o salvo antes de gravar (${sv.found.length} palavras, ${sv.hintsUsed} dica)`);
+    ok(st.streak === 7 && st.lastDay === dia, `aba antiga continua a sequência de dias (${st.streak})`);
+    ok(st.best === 300 && st.pangs >= 9 && st.badges.includes("rainha"), "aba antiga não apaga recorde, pangramas nem conquistas da outra");
+    await t.c.close();
+    // respostas vistas numa aba valem na outra
+    t = await nav(); a = await t.aba(); b = await t.aba();
+    await joga(a, W[0].slice(0, 1)); await b.click("#b-giveup"); await b.click('#sheet [data-act="reveal"]'); await joga(a, W[0].slice(1, 2));
+    sv = await salvo(a, "d" + dia + "-0");
+    ok(sv.gaveUp && sv.found.length === 1, "respostas vistas numa aba encerram o desafio na outra");
+    await t.c.close();
+
+    // abre onde a pessoa parou
+    t = await nav(); a = await t.aba();
+    ok(await ativo(a) === "Manhã", "primeira visita abre na Manhã");
+    await a.click("#dailies button:nth-child(3)"); await a.reload(); await a.waitForTimeout(150);
+    ok(await ativo(a) === "Noite", "recarregar na Noite volta para a Noite");
+    await a.click("#m-relampago"); await a.reload(); await a.waitForTimeout(150);
+    ok(await ativo(a) === "Noite", "depois do Relâmpago, abre no último desafio do dia");
+    await a.click("#m-livre"); await a.waitForTimeout(100);
+    const lc = await a.$eval(".hex.center", h => h.dataset.l), lw = await a.evaluate(() => { const L = new Set([...document.querySelectorAll(".hex")].map(h => h.dataset.l)), c = document.querySelector(".hex.center").dataset.l; return WORDS.find(w => w.includes(c) && [...w].every(x => L.has(x))); });
+    await joga(a, [lw]); await a.reload(); await a.waitForTimeout(150);
+    ok(await ativo(a) === "Livre" && await a.$eval(".hex.center", h => h.dataset.l) === lc && (await titulo(a)).startsWith("1 de"), "Livre com palavras achadas reabre no mesmo desafio");
+    await a.click("#m-diario"); ok(await ativo(a) === "Noite", "do Livre, Diário volta para a Noite");
+    await t.c.close();
+    t = await nav({ ultimo: { modo: "diario", dia: dia - 1, k: 2 } }); a = await t.aba();
+    ok(await ativo(a) === "Manhã", "dia novo abre na Manhã");
+    await t.c.close();
+
+    // terminou a Manhã: a janela leva para a Tarde, e recarregar também
+    const quase = ws => ({ found: ws.slice(0, -1), extra: [], bonus: 0, clues: [], hintsUsed: 0, gaveUp: false });
+    t = await nav({ ["d" + dia + "-0"]: { code: cod[0], ...quase(W[0]) } }); a = await t.aba();
+    await joga(a, W[0].slice(-1)); await a.waitForTimeout(1100);
+    ok(/Ir para a Tarde/.test(await a.$eval("#sheet", e => e.textContent)), "ao completar a Manhã, a janela oferece a Tarde");
+    await a.click('#sheet [data-act="next"]'); ok(await ativo(a) === "Tarde", "\"Ir para a Tarde\" abre a Tarde");
+    await a.click("#dailies button:nth-child(1)"); await a.reload(); await a.waitForTimeout(150);
+    ok(await ativo(a) === "Tarde", "com a Manhã completa, recarregar abre no próximo que falta");
+    await t.c.close();
+    const fim = k => ({ code: cod[k], found: [], extra: [], bonus: 0, clues: [], hintsUsed: 0, gaveUp: true });
+    t = await nav({ ["d" + dia + "-0"]: { code: cod[0], ...quase(W[0]) }, ["d" + dia + "-1"]: fim(1), ["d" + dia + "-2"]: fim(2) }); a = await t.aba();
+    await joga(a, W[0].slice(-1)); await a.waitForTimeout(1100);
+    ok(!(await a.$('#sheet [data-act="next"]')) && !!(await a.$('#sheet [data-act="close"]')), "com os três terminados, a janela só tem Fechar");
+    await a.keyboard.press("Escape"); await a.reload(); await a.waitForTimeout(150);
+    ok(await ativo(a) === "Manhã", "com os três terminados, abre no último usado");
+    await t.c.close();
+    // dado com defeito
+    t = await nav({ ultimo: { modo: "diario", dia, k: 9 } }); a = await t.aba();
+    ok(await ativo(a) === "Manhã" && (await a.$$(".hex")).length === 7, "\"onde parou\" com defeito: abre na Manhã");
+    await t.c.close();
+  }
+
   console.log("Métricas de uso (spec 009)");
   {
     // versão do site: com a tag do Umami (aqui um script vazio) e um umami.track de mentira que só anota
@@ -737,9 +836,12 @@ const ok = (cond, msg) => { console.log((cond ? "  ok   " : "  FALHOU ") + msg);
       await t.pg.evaluate(() => localStorage.setItem("colmeia:sugeridas", JSON.stringify(["abcd"])));
       const antes = await t.pg.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("colmeia:")).sort());
       await t.pg.reload(); await t.pg.waitForTimeout(1600);
-      const msg = await t.pg.$eval("#toast", e => e.textContent), r = await t.erros(), n = await t.pg.$$eval("#words li", l => l.length);
-      const certo = msg === "" && !r.length && !t.falhas.length && n === 2 && antes.length >= 8;
-      ok(certo, `progresso salvo de verdade (${antes.length} dados) volta sem aviso ao recarregar` + (certo ? "" : ": " + JSON.stringify({ msg, r, n, antes, falhas: t.falhas })));
+      const msg = await t.pg.$eval("#toast", e => e.textContent), r = await t.erros(), nl = await t.pg.$$eval("#words li", l => l.length);
+      // parou no Livre com 1 palavra: reabre ali (spec 020); a Manhã continua com as 2 palavras
+      await t.pg.click("#m-diario"); await t.pg.click("#dailies button:nth-child(1)"); await t.pg.waitForTimeout(150);
+      const n = await t.pg.$$eval("#words li", l => l.length);
+      const certo = msg === "" && !r.length && !t.falhas.length && nl === 1 && n === 2 && antes.length >= 8;
+      ok(certo, `progresso salvo de verdade (${antes.length} dados) volta sem aviso ao recarregar` + (certo ? "" : ": " + JSON.stringify({ msg, r, nl, n, antes, falhas: t.falhas })));
       await t.c.close();
     }
     await caso("versão sem monitoramento (Artifact) também abre e avisa", { "colmeia:stats": '{"badges":null}' }, { url });

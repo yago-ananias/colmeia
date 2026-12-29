@@ -43,3 +43,8 @@ país através atrás simples tênis vírus cais caos adeus bônus oásis
 # Preposições e conjunções (spec 011)
 para pelo pela quando porque embora após porém senão contudo todavia entretanto portanto enquanto durante perante desde
 sobre entre contra conforme mediante segundo numa duma daqui dali
+# Spec 020 (29/12/2026): palavras comuns que eram recusadas
+outono taça coelho ganso grilo cigarra figo romã lava cachoeira golfo porto espinho seiva oriente bíblia rosário páscoa cadete marfim safira correia carvalho pinheiro pires machado lima oliveira figueira laranjeira lavoura montaria palmito quilombo quitanda ralo tacho paulista gaúcho
+fofoca encrenca fenda surra dobra retiro torrente garoa peteca buzina frevo maxixe linfa cacimba tarrafa aposento botijão escombro espirro estopa estouro estribo faro gandaia novelo remendo saleiro trena vacilo vinheta zelo goma jura
+vale chama toca tosse tira lança mostra muda fala cria trava leva traça manca gosto flerte mancada vinha gasta fedido fedida
+seis treze vinte oitenta noventa lilás

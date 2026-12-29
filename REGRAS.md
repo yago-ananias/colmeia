@@ -10,6 +10,7 @@ Tudo abaixo vem do código do jogo (`template.html`).
 - A palavra precisa estar na lista do jogo (cerca de 11.600 palavras comuns do português) ou ser uma **palavra extra** (veja abaixo).
 - **Plurais não valem**: *laranja* vale, *laranjas* não. Palavras que já terminam em "s" no singular (*lápis*, *ônibus*) valem.
 - **Verbos só no infinitivo**: *correr* vale, *correu* e *corri* não.
+- Palavra que também é substantivo vale, mesmo parecendo verbo: *chama*, *tosse*, *vale*, *gosto* (spec 020). **Numerais valem**: *seis*, *vinte*.
 - **Masculino e feminino valem**: *aluno* e *aluna*, *leão* e *leoa*.
 - **Preposições e conjunções valem** (*para*, *porque*, *quando*, *após*, *porém*), inclusive contrações com artigo ou advérbio (*pelo*, *numa*, *daqui*). Os plurais delas não valem (*pelos*).
 - **Ficam de fora**: pronomes e contrações com pronome (*eles*, *você*, *isso*, *dele*, *neste*), nomes próprios, estrangeirismos e palavrões.
@@ -59,6 +60,7 @@ O nível é calculado só com os pontos das palavras (as extras contam), como fr
 
 ## Modos
 - **Diário:** três desafios por dia (Manhã, Tarde e Noite), iguais para todo mundo e liberados à meia-noite pelo horário do aparelho. Cada um guarda seu progresso.
+- **Onde abre** (spec 020): no mesmo dia, o jogo abre no desafio em que você parou; se ele já terminou, no próximo do dia que falta. O Livre reabre se tiver palavra achada. Dia novo abre na Manhã. Ao completar um desafio do dia, a janela oferece o próximo.
 - **Relâmpago:** desafio sorteado (entre os do Livre) com pelo menos 35 palavras. Começa com **75 segundos**. Cada acerto dá **2 segundos por letra** (no máximo 14) e o pangrama dá **12 segundos**. Pontuação = pontos das palavras + bônus de combo. O recorde fica salvo. O relógio para se você trocar de aba ou abrir qualquer janela (como a ajuda). Trocar de modo no meio da partida pede confirmação.
 - **Livre:** desafios sorteados sem limite. Nunca usa as letras de um desafio diário (de hoje, de outro dia ou dos próximos) e não repete letras que você já jogou no Livre, até acabarem todas. O botão "Novo desafio" troca de desafio.
 
@@ -86,8 +88,9 @@ Toque ou clique nas letras, ou use o teclado: letras digitam, **Enter** envia, *
 - Celular (telas até 760 px): abas de modo, desafios do dia, ícones e links dos cartões com pelo menos 44 × 44 px. "Reduzir movimento" desliga animações e confete.
 
 ## Progresso salvo (spec 012)
-- O progresso fica só no navegador: palavras e pontos de cada desafio do dia e do Livre, estatísticas e conquistas, tema, som, letras já vistas no Livre e palavras sugeridas.
+- O progresso fica só no navegador: palavras e pontos de cada desafio do dia e do Livre, estatísticas e conquistas, tema, som, letras já vistas no Livre, palavras sugeridas e o último desafio aberto.
 - Se algo salvo estiver com defeito, o jogo abre normalmente, descarta só a parte com defeito (o que estava certo continua) e mostra "Progresso com defeito descartado". Progresso com letras que não formam nenhuma palavra é descartado: o Diário abre com as letras do dia e o Livre sorteia outro desafio.
+- **Duas abas** (spec 020): o que você acha em cada uma se junta, e a sequência de dias, o recorde e as conquistas não se perdem.
 - Palavra salva que saiu da lista de palavras some do progresso sem aviso.
 
 ## Medição de uso (spec 009)
