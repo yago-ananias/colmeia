@@ -200,6 +200,8 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:30;width:100%;heigh
   .entry .caret{height:26px}
   .hive{width:min(236px,62vw)}
 }
+/* em 360 px a linha do nível pode quebrar em duas, conforme a letra do aparelho: a colmeia encolhe e o Enviar continua na tela */
+@media (max-width:374px) and (max-height:720px){.hive{width:55vw}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 

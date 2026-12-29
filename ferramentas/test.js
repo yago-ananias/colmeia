@@ -188,6 +188,7 @@ const ok = (cond, msg) => { console.log((cond ? "  ok   " : "  FALHOU ") + msg);
     ok(aba.endsWith(`${c1}/${m1}`) && share.includes(`${c1}/${m1} palavras (1 extra)`), `aba do desafio e resultado compartilhado também somam a extra ("${aba}"; "${share.split("\n")[2]}")`);
     ok(!(await p.$$eval(".sheet h2", h => h.some(x => /completa/i.test(x.textContent)))), "somar no contador não completa a colmeia");
     ok(await p.$eval("#words li.ex .tag", e => e.textContent).catch(() => "") === "extra", "palavra extra aparece marcada na lista (leitor de tela diz \"extra\")");
+    await p.waitForTimeout(1000);   // o aviso de conquista ou nível da jogada anterior chega até 0,9 s depois e cobriria o "Já encontrada"
     await p.keyboard.type(s11.ex); await p.keyboard.press("Enter"); await p.waitForTimeout(80);
     const again = await p.$eval("#toast span", e => e.textContent);
     await p.waitForTimeout(400);
@@ -576,6 +577,9 @@ const ok = (cond, msg) => { console.log((cond ? "  ok   " : "  FALHOU ") + msg);
       const t = await nav(cheio ? { ["d" + dia + "-0"]: { code: cod[0], found: W[0].slice(0, W[0].length - 1), extra: [], bonus: 99, clues: [], hintsUsed: 0, gaveUp: false } } : {}, { viewport: { width: w, height: h } });
       const q = await t.aba(), b = await q.$eval("#b-enter", e => Math.round(e.getBoundingClientRect().bottom)), sw = await q.evaluate(() => document.documentElement.scrollWidth);
       ok(b <= h && sw <= w, `${w}×${h}${cheio ? " no nível mais alto" : ""}: Enviar visível sem rolar (termina em ${b}px)`);
+      // letra mais larga (fonte reserva do aparelho): a linha do nível quebra em duas
+      const b2 = await q.evaluate(() => { document.querySelector("#ranksub").innerHTML = "Dia 120 · Manhã<br>Faltam 123 pts para Exploradora"; return Math.round(document.querySelector("#b-enter").getBoundingClientRect().bottom); });
+      ok(b2 <= h, `${w}×${h}${cheio ? " no nível mais alto" : ""}, linha do nível em duas: Enviar visível (termina em ${b2}px)`);
       await t.c.close();
     }
 
