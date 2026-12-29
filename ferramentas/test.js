@@ -1,6 +1,6 @@
 // Testes da Colmeia. Uso: node ferramentas/test.js (de dentro de /mnt/project-files/soletra)
 // Abre colmeia.html num Chromium sem tela e confere dados, regras, diários, tema e layout.
-const fs = require("fs"), path = require("path"), os = require("os");
+const fs = require("fs"), path = require("path"), os = require("os"), http = require("http");
 let chromium;
 try { ({ chromium } = require("playwright")); } catch (e) { ({ chromium } = require("/opt/node22/lib/node_modules/playwright")); }
 
@@ -8,12 +8,18 @@ const root = path.join(__dirname, "..");
 const page = fs.readFileSync(path.join(root, "colmeia.html"), "utf8");
 const file = path.join(os.tmpdir(), "colmeia-test.html");
 fs.writeFileSync(file, '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>' + page + "</body></html>");
-const url = "file://" + file;
+// as páginas abrem por um servidor local, como no site: em file:// o Chromium às vezes perde o localStorage ao recarregar
+const servidor = http.createServer((q, r) => { const f = path.join(os.tmpdir(), path.basename(new URL(q.url, "http://x").pathname));
+  if (!/^colmeia-test[\w-]*\.html$/.test(path.basename(f)) || !fs.existsSync(f)) { r.writeHead(404); r.end(); return; }
+  r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(fs.readFileSync(f)); });
+let url = "";   // definida quando o servidor sobe
+const endereco = f => `http://127.0.0.1:${servidor.address().port}/${path.basename(f)}`;
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? "  ok   " : "  FALHOU ") + msg); if (!cond) fails++; };
 
 (async () => {
+  await new Promise(r => servidor.listen(0, "127.0.0.1", r)); url = endereco(file);
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 }, colorScheme: "light" });
   const p = await ctx.newPage();
@@ -659,7 +665,7 @@ const ok = (cond, msg) => { console.log((cond ? "  ok   " : "  FALHOU ") + msg);
     const m = await mctx.newPage();
     const merr = []; m.on("pageerror", e => merr.push(e.message));
     await m.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-    await m.goto("file://" + siteFile); await m.waitForTimeout(400); await m.keyboard.press("Escape");
+    await m.goto(endereco(siteFile)); await m.waitForTimeout(400); await m.keyboard.press("Escape");
     await m.evaluate(() => document.activeElement && document.activeElement.blur());   // o foco volta para um botão ao fechar a ajuda; Enter nele não envia a palavra
     const ev = () => m.evaluate(() => window.__ev.map(([n, d]) => n + JSON.stringify(d)));
     let e = await ev();
@@ -708,7 +714,7 @@ const ok = (cond, msg) => { console.log((cond ? "  ok   " : "  FALHOU ") + msg);
       const pg = await c.newPage(), falhas = [];
       pg.on("pageerror", e => falhas.push(e.message));
       await pg.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-      await pg.goto(opts.url || "file://" + siteFile + (opts.query || "")); await pg.waitForTimeout(opts.espera || 500);
+      await pg.goto(opts.url || endereco(siteFile) + (opts.query || "")); await pg.waitForTimeout(opts.espera || 500);
       return { c, pg, falhas, erros: () => pg.evaluate(() => window.__ev.filter(([n]) => n === "erro").map(([, d]) => d)) };
     };
     const recusa = async (pg, vezes = 1) => { const c = await pg.$eval("#hive .hex.center", h => h.dataset.l);
