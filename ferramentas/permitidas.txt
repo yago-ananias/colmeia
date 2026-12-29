@@ -1,3 +1,12 @@
 # Palavras que sempre valem, mesmo que a classificação automática erre
 antes menos simples
 tempero karaokê karatê déficit
+# Spec 020: palavras comuns que a classificação automática recusava
+# substantivos que também são sobrenome, lugar ou nome próprio
+outono taça coelho ganso grilo cigarra figo romã lava cachoeira golfo porto espinho seiva oriente bíblia rosário páscoa cadete marfim safira correia carvalho pinheiro pires machado lima oliveira figueira laranjeira lavoura montaria palmito quilombo quitanda ralo tacho paulista gaúcho
+# substantivos comuns que o dicionário ou os textos só mostram como verbo
+fofoca encrenca fenda surra dobra retiro torrente garoa peteca buzina frevo maxixe linfa cacimba tarrafa aposento botijão escombro espirro estopa estouro estribo faro gandaia novelo remendo saleiro trena vacilo vinheta zelo goma jura
+# substantivos e adjetivos que eram recusados com "Só verbos no infinitivo"
+vale chama toca tosse tira lança mostra muda fala cria trava leva traça manca gosto flerte mancada vinha gasta fedido fedida
+# numerais (e lilás) que eram recusados com "Plural não vale"
+seis treze vinte oitenta noventa lilás

@@ -185,6 +185,23 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:30;width:100%;heigh
   .linkbtn{min-height:44px;padding-inline:8px}
   .entry{font-size:1.5rem}
 }
+/* celular baixo (iPhone com as barras do Safari: 390×664, 375×667): tudo até o Enviar cabe sem rolar (spec 020) */
+@media (max-width:760px) and (max-height:720px){
+  .app{gap:6px;padding-top:6px}
+  header{row-gap:6px}
+  .main{gap:6px}
+  .play{gap:4px}
+  .o1{padding-block:6px}
+  .o1 .track{margin-top:0}
+  .o1 .sub{margin-top:0}
+  .hud{min-height:0}
+  .combo{padding-block:1px}
+  .entry{min-height:34px}
+  .entry .caret{height:26px}
+  .hive{width:min(236px,62vw)}
+}
+/* em 360 px a linha do nível pode quebrar em duas, conforme a letra do aparelho: a colmeia encolhe e o Enviar continua na tela */
+@media (max-width:374px) and (max-height:720px){.hive{width:55vw}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 
@@ -325,7 +342,7 @@ const store={get(k,d,formato){let v;
     if(r===undefined){descarte(k);store.del(k);return d}
     if(ruim){descarte(k);store.set(k,r)}   // a parte boa continua salva
     return r},
-  set(k,v){try{localStorage.setItem("colmeia:"+k,JSON.stringify(v))}catch(e){falhaStore("salvar",e)}},
+  set(k,v){try{localStorage.setItem("colmeia:"+k,JSON.stringify(v));return true}catch(e){falhaStore("salvar",e);return false}},
   del(k){try{localStorage.removeItem("colmeia:"+k)}catch(e){}}};
 const natural=(x,ruim)=>{if(x===undefined)return 0;if(Number.isFinite(x)&&x>=0)return Math.floor(x);ruim();return 0};
 const lista=(x,ruim,ok)=>{if(x===undefined)return [];if(!Array.isArray(x)){ruim();return []}
@@ -337,6 +354,7 @@ const FORMATO={
   tema:v=>v==="dark"||v==="light"?v:undefined,
   vistos:(v,ruim)=>Array.isArray(v)?lista(v,ruim,letras):undefined,          // conjuntos de letras já jogados no Livre
   sugeridas:(v,ruim)=>Array.isArray(v)?lista(v,ruim,palavra):undefined,
+  ultimo:v=>objeto(v)&&(v.modo==="diario"||v.modo==="livre")&&Number.isInteger(v.dia)&&[0,1,2].includes(v.k)?{modo:v.modo,dia:v.dia,k:v.k}:undefined,   // onde a pessoa parou (spec 020)
   stats:(v,ruim)=>objeto(v)?{streak:natural(v.streak,ruim),lastDay:natural(v.lastDay,ruim),best:natural(v.best,ruim),pangs:natural(v.pangs,ruim),
     badges:lista(v.badges,ruim,b=>BADGES.some(x=>x[0]===b))}:undefined,
   progresso:(v,ruim)=>{if(!objeto(v)||(v.code!==undefined&&!letras(v.code)))return undefined;   // sem as letras certas, o resto não serve
@@ -367,8 +385,12 @@ function points(w){return (w.length===4?1:w.length)+(new Set(w).size===7?7:0)+(w
 
 let S={}, P=null, timerId=null, sound=store.get("sound",true,FORMATO.sim), audio=null;
 const stats=Object.assign({streak:0,lastDay:0,best:0,pangs:0,badges:[]},store.get("stats",{},FORMATO.stats));
-function saveStats(){store.set("stats",stats);renderStats()}
-function award(id){if(stats.badges.includes(id))return;stats.badges.push(id);saveStats();
+let statsSalvas=true;
+function saveStats(){statsSalvas=store.set("stats",stats);renderStats()}
+/* outra aba pode ter gravado depois desta (spec 020): antes de mudar as estatísticas, parte do que está salvo.
+   Se a última gravação falhou, o que vale é a memória. */
+function relerStats(){if(!statsSalvas)return;const v=store.get("stats",null,FORMATO.stats);if(v)Object.assign(stats,v)}
+function award(id){relerStats();if(stats.badges.includes(id))return;stats.badges.push(id);saveStats();
   const name=(BADGES.find(b=>b[0]===id)||[])[1];if(name)setTimeout(()=>toast("Conquista: "+name,true),900)}
 
 /* ---------- métricas (spec 009): só no site, quando o script do Umami está na página ---------- */
@@ -392,20 +414,36 @@ function start(mode,opts={}){
     code=mode==="diario"?dailyCode(S.day,S.k):pickLivre();P=buildPuzzle(code)}
   if(mode==="livre")markSeen(code);
   S=Object.assign({mode,day:S.day,k:S.k,input:"",found:[],extra:[],bonus:0,combo:0,last:0,clues:[],hintsUsed:0,gaveUp:false,outer:shuffle(P.outer.slice())},saved||{});
-  // palavras salvas que não valem mais neste desafio (a lista mudou) saem; extra que entrou na lista passa a contar no desafio
-  const cabe=w=>w.includes(P.center)&&[...w].every(c=>P.letters.has(c));
-  S.found=S.found.filter(w=>P.valid.has(w));S.clues=S.clues.filter(w=>P.valid.has(w));
-  S.extra=S.extra.filter(w=>{if(!P.valid.has(w))return EXTRAS.has(w)&&cabe(w);if(!S.found.includes(w))S.found.push(w);return false});
+  confereSalvas(S);
   S.mode=mode;if(window.COLMEIA_ERRO)COLMEIA_ERRO.modo=modeName();S.input="";S.combo=0;S.last=0;S.outer=shuffle(P.outer.slice());
   if(mode==="relampago"){S.time=75;S.total=75;S.over=false;$("timer").hidden=false;$("clock").hidden=false;
     timerId=setInterval(tick,250);S.t0=performance.now()}
   else{$("timer").hidden=true;$("clock").hidden=true}
   $("b-new").hidden=mode!=="livre";$("b-giveup").hidden=mode==="relampago";
   $("b-hint").textContent=mode==="relampago"?"Revelar início (−5 s)":"Revelar início de palavra";
+  if(mode==="diario")store.set("ultimo",{modo:"diario",dia:S.day,k:S.k});
   renderHive();renderAll();
   track("partida",{modo:modeName(),desafio:mode==="diario"?DNAMES[S.k]:"-",origem:opts.link?"link":"normal",retomada:S.found.length?"sim":"não"});
 }
+// palavras salvas que não valem mais neste desafio (a lista mudou) saem; extra que entrou na lista passa a contar no desafio
+function confereSalvas(o){
+  const cabe=w=>w.includes(P.center)&&[...w].every(c=>P.letters.has(c));
+  o.found=o.found.filter(w=>P.valid.has(w));o.clues=o.clues.filter(w=>P.valid.has(w));
+  o.extra=o.extra.filter(w=>{if(!P.valid.has(w))return EXTRAS.has(w)&&cabe(w);if(!o.found.includes(w))o.found.push(w);return false});
+}
 const DAILY=3, DNAMES=["Manhã","Tarde","Noite"];
+/* onde a pessoa parou (spec 020): no mesmo dia, o jogo abre no último desafio aberto; se ele já terminou, no próximo do dia que falta */
+const terminou=(sv,code)=>!!sv&&(sv.gaveUp||sv.found.length+sv.extra.length>=buildPuzzle(code).list.length);
+function proximoDiario(dia,k){for(let i=1;i<DAILY;i++){const j=(k+i)%DAILY,sv=store.get("d"+dia+"-"+j,null,FORMATO.progresso);
+  if(!terminou(sv,(sv&&sv.code)||dailyCode(dia,j)))return j}return -1}
+function abrir(){
+  const u=store.get("ultimo",null,FORMATO.ultimo),dia=dayNumber();
+  if(!u||u.dia!==dia){start("diario");return}
+  S.k=u.k;
+  if(u.modo==="livre"){const sv=store.get("livre",null,FORMATO.progresso);if(sv&&sv.code&&!terminou(sv,sv.code)){start("livre");return}}
+  const sv=store.get("d"+dia+"-"+u.k,null,FORMATO.progresso),j=terminou(sv,(sv&&sv.code)||dailyCode(dia,u.k))?proximoDiario(dia,u.k):-1;
+  start("diario",{k:j<0?u.k:j});
+}
 function dailyCode(day,k){return DAYS[((day-1)*DAILY+k)%DAYS.length]}
 /* Livre: só desafios que nunca são diários (LIVRE) e sem repetir conjunto de letras já jogado */
 const setOf=c=>[...c].sort().join("");
@@ -425,9 +463,21 @@ function renderDailies(){
   }
 }
 function pickRich(){for(let i=0;i<40;i++){const c=LIVRE[Math.floor(Math.random()*LIVRE.length)];const p=buildPuzzle(c);if(p.list.length>=35)return c}return LIVRE[0]}
+const chaveSalva=()=>S.mode==="diario"?"d"+S.day+"-"+S.k:S.mode==="livre"?"livre":"";
+/* Duas abas no mesmo desafio (spec 020): antes de cada jogada, e quando a outra aba grava, junta o que está salvo com o que está
+   nesta aba. Devolve true se algo mudou. */
+function juntaSalvo(){
+  const ch=chaveSalva(),sv=ch?store.get(ch,null,FORMATO.progresso):null;
+  if(!sv||sv.code!==P.code)return false;
+  confereSalvas(sv);const antes=S.found.length+S.extra.length+S.clues.length+S.bonus+S.hintsUsed+(S.gaveUp?1:0);
+  ["found","extra","clues"].forEach(c=>sv[c].forEach(w=>{if(!S[c].includes(w))S[c].push(w)}));
+  S.bonus=Math.max(S.bonus,sv.bonus);S.hintsUsed=Math.max(S.hintsUsed,sv.hintsUsed);S.gaveUp=S.gaveUp||sv.gaveUp;
+  return S.found.length+S.extra.length+S.clues.length+S.bonus+S.hintsUsed+(S.gaveUp?1:0)!==antes;
+}
 function persist(){
   const keep={code:P.code,found:S.found,extra:S.extra,bonus:S.bonus,clues:S.clues,hintsUsed:S.hintsUsed,gaveUp:S.gaveUp};
-  if(S.mode==="diario")store.set("d"+S.day+"-"+S.k,keep);else if(S.mode==="livre")store.set("livre",keep);
+  const ch=chaveSalva();if(!ch)return;
+  store.set(ch,keep);if(S.mode==="livre")store.set("ultimo",{modo:"livre",dia:dayNumber(),k:S.k||0});
 }
 function tick(){
   if(S.over)return;
@@ -442,6 +492,7 @@ function avisaTempo(){S.said=S.said||{};
     else if(S.time>t+5)S.said[t]=false})}
 function endLightning(){
   S.over=true;clearInterval(timerId);
+  relerStats();
   const score=base()+S.bonus, rec=score>stats.best;
   if(rec){stats.best=score;saveStats()}
   if(score>=100)award("r100");
@@ -467,6 +518,7 @@ function del(){S.input=S.input.slice(0,-1);renderEntry()}
 function submit(){
   if(S.over)return;
   const w=S.input;if(!w)return;
+  if(juntaSalvo())renderAll();
   if(S.gaveUp){toast("As respostas já foram reveladas neste desafio");S.input="";renderEntry();return}
   if(completa()){toast("Desafio completo! Escolha outro");S.input="";renderEntry();return}
   let err=null;
@@ -484,10 +536,10 @@ function submit(){
   S.input="";
   const pg=!ex&&P.pangrams.has(w);
   if(S.mode==="relampago"){S.time+=pg?12:Math.min(2*w.length,14);S.total=Math.max(S.total,S.time)}
-  if(pg){toast("PANGRAMA! +"+pt,true,w);confetti();sfx("pang");stats.pangs++;award("pang");saveStats();track("pangrama",{modo:modeName()})}
+  if(pg){toast("PANGRAMA! +"+pt,true,w);confetti();sfx("pang");relerStats();stats.pangs++;saveStats();award("pang");track("pangrama",{modo:modeName()})}
   else{toast((ex?"Palavra extra!":w.length>=LONG_MIN?"Palavra longa!":w.length>=7?"Incrível!":w.length>=5?"Ótimo!":"Boa!")+" +"+pt+(bonus?` (+${bonus} combo)`:""),false,w);sfx("good")}
   if(S.combo>=5)award("combo5");
-  if(S.mode==="diario"&&S.found.length===5)markStreak();
+  if(S.mode==="diario"&&S.found.length>=5)markStreak();
   renderAll(w);persist();
   const after=rankIndex();
   if(after>before&&S.mode!=="relampago"){const el=$("rankname");el.classList.remove("pop");void el.offsetWidth;el.classList.add("pop");
@@ -495,17 +547,22 @@ function submit(){
     track("nivel",{modo:modeName(),nivel:RANKS[after][0],palavras:S.found.length});
     if(RANKS[after][0]==="Rainha")award("rainha");
     if(after>=5&&S.hintsUsed===0&&!S.gaveUp)award("semdica")}
-  if(completa()){award("completa");track("completa",{modo:modeName(),palavras:S.found.length});setTimeout(()=>{confetti();sheet(`<h2>Colmeia completa!</h2><p>${S.extra.length?`Você chegou às ${P.list.length} palavras (${S.extra.length} extra${S.extra.length>1?"s":""}).`:`Você achou todas as ${P.list.length} palavras.`}</p><div class="controls"><button class="btn primary" data-act="close">Fechar</button></div>`)},900)}
+  if(completa()){award("completa");track("completa",{modo:modeName(),palavras:S.found.length});setTimeout(()=>{confetti();sheet(`<h2>Colmeia completa!</h2><p>${S.extra.length?`Você chegou às ${P.list.length} palavras (${S.extra.length} extra${S.extra.length>1?"s":""}).`:`Você achou todas as ${P.list.length} palavras.`}</p><div class="controls">${seguinte()}</div>`)},900)}
 }
+// fim do desafio do dia: oferece o próximo que falta (spec 020)
+function seguinte(){const j=S.mode==="diario"?proximoDiario(S.day,S.k):-1;
+  return j<0?'<button class="btn primary" data-act="close">Fechar</button>':`<button class="btn primary" data-act="next" data-k="${j}">Ir para a ${DNAMES[j]}</button><button class="btn" data-act="close">Fechar</button>`}
 function markStreak(){
-  if(stats.lastDay===S.day)return;
+  relerStats();
+  if(stats.lastDay===S.day||stats.lastDay===S.day+1)return;   // +1: outra aba já jogou o dia seguinte
   stats.streak=stats.lastDay===S.day-1?stats.streak+1:1;stats.lastDay=S.day;
-  if(stats.streak>=3)award("streak3");saveStats();
+  saveStats();if(stats.streak>=3)award("streak3");   // grava antes: award relê o que está salvo
 }
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 
 /* ---------- hints ---------- */
 function revealHint(){
+  if(juntaSalvo())renderAll();
   if(S.over||S.gaveUp)return;
   const left=P.list.filter(w=>!S.found.includes(w)&&!S.clues.includes(w));
   if(!left.length){toast("Sem palavras para revelar");return}
@@ -565,7 +622,7 @@ function renderRank(){
   let sub;
   if(S.mode==="relampago")sub=`Recorde: ${stats.best} pts · cada palavra dá mais tempo, o combo multiplica os pontos`;
   else if(next)sub=`Faltam ${Math.ceil(next[1]*P.max)-b} pts para ${next[0]}`;
-  else sub=`Pontuação máxima do desafio: ${P.max}`;
+  else sub=`Máximo do desafio: ${P.max} pts`;
   if(S.mode==="diario")sub=`Dia ${S.day} · ${DNAMES[S.k]} · `+sub;
   $("ranksub").textContent=sub;
   $("track").setAttribute("aria-valuetext",`${rankName()}, ${b} ${b===1?"ponto":"pontos"}. ${sub}`);
@@ -730,7 +787,8 @@ $("overlay").addEventListener("click",e=>{
   if(act==="again")start("relampago");
   else if(act==="daily")start("diario");
   else if(act==="leave")start(e.target.dataset.mode,{fresh:false});
-  else if(act==="reveal"){S.gaveUp=true;persist();renderAll();track("desistiu",{modo:modeName(),palavras:S.found.length})}
+  else if(act==="next")start("diario",{k:+e.target.dataset.k});
+  else if(act==="reveal"){juntaSalvo();S.gaveUp=true;persist();renderAll();track("desistiu",{modo:modeName(),palavras:S.found.length})}
   else if(act==="suggest"){track("sugestao",{motivo:e.target.dataset.r||"-"});const v=store.get("sugeridas",[],FORMATO.sugeridas),w=e.target.dataset.w;if(!v.includes(w)){v.push(w);store.set("sugeridas",v.slice(-200))}toast("Obrigado pela sugestão!")}
 });
 // Enter e Espaço acionam o botão com foco só quando o foco chegou nele pelo Tab e nada foi digitado depois (spec 013).
@@ -750,10 +808,13 @@ document.addEventListener("keydown",e=>{
 });
 setInterval(()=>{if(S.mode!=="relampago")renderCombo()},200);
 function checkNewDay(){if(S.mode==="diario"&&dayNumber()!==S.day){start("diario",{k:0});toast("Chegaram os desafios de hoje",true)}}
-document.addEventListener("visibilitychange",()=>{if(document.hidden)return;if(S.mode==="relampago")S.t0=performance.now();checkNewDay()});
+/* outra aba gravou, ou esta aba voltou a aparecer: mostra o que está salvo (spec 020) */
+function sincroniza(){relerStats();renderStats();if(juntaSalvo())renderAll()}
+addEventListener("storage",e=>{if(e.key==="colmeia:stats"||e.key==="colmeia:"+chaveSalva())sincroniza()});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)return;sincroniza();if(S.mode==="relampago")S.t0=performance.now();checkNewDay()});
 setInterval(checkNewDay,30000);
 renderSound();
-if(!fromLink())start("diario");
+if(!fromLink())abrir();
 function trackLoad(){const nav=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0];
   const ms=nav&&nav.loadEventEnd>0?nav.loadEventEnd:performance.now();
   const dark=(document.documentElement.getAttribute("data-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"))==="dark";
