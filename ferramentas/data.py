@@ -6,6 +6,7 @@
 import json, random, os, datetime, hashlib
 here=os.path.dirname(os.path.abspath(__file__))
 SCHED=os.path.join(here,'diarios.txt')
+DIARIO=(40,80); SOLTO=(22,65)   # palavras por desafio: Diário (spec 021), Livre e Relâmpago
 EPOCH=datetime.date(2026,10,1); DAILY=3; WINDOW=90   # mesmo conjunto de letras só volta depois de 90 dias
 
 out=json.load(open('words.json',encoding='utf8'))
@@ -15,7 +16,7 @@ def mask(w):
     for ch in set(w): m|=1<<(ord(ch)-97)
     return m
 masks={w:mask(w) for w in words}
-seen=set(); puz=[]
+seen=set(); puz=[]; total={}
 for w in words:
     if len(set(w))!=7: continue
     M=masks[w]
@@ -25,10 +26,11 @@ for w in words:
     for c in letters:
         cb=1<<(ord(c)-97)
         v=[x for x in words if masks[x]&~M==0 and masks[x]&cb]
-        if 22<=len(v)<=65:
-            puz.append(c+''.join(l for l in letters if l!=c))
+        code=c+''.join(l for l in letters if l!=c); total[code]=len(v)
+        if min(DIARIO[0],SOLTO[0])<=len(v)<=max(DIARIO[1],SOLTO[1]): puz.append(code)
 random.seed(20261002); random.shuffle(puz)
 key=lambda code: ''.join(sorted(code))
+na_faixa=lambda code,f: f[0]<=total[code]<=f[1]
 # 60% dos conjuntos de letras vão para os diários e 40% para o Livre; o hash não muda quando a lista muda
 diario_set=lambda k: int(hashlib.md5(k.encode()).hexdigest(),16)%10<6
 
@@ -44,8 +46,8 @@ for d,codes in enumerate(days):
     if len(codes)!=DAILY: raise SystemExit(f'diarios.txt: dia {d+1} com {len(codes)} desafios')
 used=[c for codes in days for c in codes]
 fixed_sets={key(c) for c in used}
-pool=[c for c in puz if (diario_set(key(c)) or key(c) in fixed_sets) and c not in used]
-livre=[c for c in puz if not diario_set(key(c)) and key(c) not in fixed_sets]
+pool=[c for c in puz if na_faixa(c,DIARIO) and (diario_set(key(c)) or key(c) in fixed_sets) and c not in used]
+livre=[c for c in puz if na_faixa(c,SOLTO) and not diario_set(key(c)) and key(c) not in fixed_sets]
 # próximos dias: ordem sorteada, sem repetir conjunto de letras no mesmo dia nem dentro da janela;
 # no fim da lista, quando não sobra opção, vale o conjunto que está há mais tempo sem aparecer
 last={key(c):i for i,c in enumerate(used)}

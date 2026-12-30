@@ -46,32 +46,35 @@ const ok = (cond, msg) => { console.log((cond ? "  ok   " : "  FALHOU ") + msg);
   const data = await p.evaluate(() => {
     const bit = c => 1 << (c.charCodeAt(0) - 97);
     const masks = WORDS.map(w => [...w].reduce((m, c) => m | bit(c), 0));
-    const today = Math.round((new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) - new Date(2026, 9, 1)) / 864e5) + 1;
-    // Livre e dias futuros seguem a regra da constituição (22 a 65 palavras e pangrama).
+    const today = Math.floor((Date.now() - Date.UTC(2026, 9, 1)) / 864e5) + 1;   // em UTC, como data.py: os dois precisam concordar sobre quais dias já estão fixos
+    // Regra da constituição, sempre com pangrama: Livre com 22 a 65 palavras e dias futuros com 40 a 80 (spec 021).
     // Dias que já foram ao ar ficam fixos mesmo que a lista mude (spec 008, FR-001): só precisam ter pangrama e
-    // pelo menos 15 palavras. Contamos quantos já saíram da faixa 22 a 65 para a mudança de lista não passar em silêncio.
-    let bad = 0, min = 1e9, max = 0, pubBad = 0, pubFora = 0, pubN = 0, pubMin = 1e9, pubMax = 0;
-    const check = (code, publicado) => {
+    // pelo menos 15 palavras. Contamos quantos estão fora da faixa 40 a 80 (a de antes da spec 021 era 22 a 65) para a mudança de lista não passar em silêncio.
+    const faixa = { livre: [22, 65], dia: [40, 80] }, medida = { livre: [0, 1e9, 0], dia: [0, 1e9, 0] };   // [fora da regra, menor, maior]
+    let pubBad = 0, pubFora = 0, pubN = 0, pubMin = 1e9, pubMax = 0;
+    const check = (code, tipo) => {
       const M = [...code].reduce((m, c) => m | bit(c), 0), cb = bit(code[0]);
       let n = 0, pg = 0;
       masks.forEach(m => { if ((m & ~M) === 0 && (m & cb)) { n++; if (m === M) pg++; } });
       const letrasOk = new Set(code).size === 7 && pg >= 1;
-      if (publicado) {
+      if (tipo === "publicado") {
         pubN++; pubMin = Math.min(pubMin, n); pubMax = Math.max(pubMax, n);
         if (!letrasOk || n < 15) pubBad++;
-        if (n < 22 || n > 65) pubFora++;
+        if (n < 40 || n > 80) pubFora++;
       } else {
-        if (!letrasOk || n < 22 || n > 65) bad++;
-        min = Math.min(min, n); max = Math.max(max, n);
+        const m = medida[tipo]; if (!letrasOk || n < faixa[tipo][0] || n > faixa[tipo][1]) m[0]++;
+        m[1] = Math.min(m[1], n); m[2] = Math.max(m[2], n);
       }
     };
-    LIVRE.forEach(c => check(c, false)); DAYS.forEach((c, i) => check(c, i < (today + 2) * 3));
+    LIVRE.forEach(c => check(c, "livre")); DAYS.forEach((c, i) => check(c, i < (today + 2) * 3 ? "publicado" : "dia"));
     const key = c => [...c].sort().join(""), ds = new Set(DAYS.map(key));
-    return { words: WORDS.length, puz: DAYS.length + LIVRE.length, days: DAYS.length / 3, livre: LIVRE.length, bad, min, max, pubBad, pubFora, pubN, pubMin, pubMax,
+    return { words: WORDS.length, days: DAYS.length / 3, livre: LIVRE.length, medida, pubBad, pubFora, pubN, pubMin, pubMax,
       overlap: LIVRE.filter(c => ds.has(key(c))).length, pinned: DAYS.slice(3, 6).join(","), size: document.documentElement.outerHTML.length };
   });
-  ok(data.bad === 0, `${data.puz - data.pubN} desafios do Livre e dos dias futuros, todos com 7 letras, 22–65 palavras e pangrama (min ${data.min}, max ${data.max})`);
-  ok(data.pubBad === 0 && data.pubN > 0, `${data.pubN} desafios de dias já publicados, todos com pangrama e 15 palavras ou mais (min ${data.pubMin}, max ${data.pubMax}; ${data.pubFora} fora de 22–65, programação fixa)`);
+  const [lf, lmin, lmax] = data.medida.livre, [df, dmin, dmax] = data.medida.dia;
+  ok(lf === 0 && data.livre > 1000, `${data.livre} desafios do Livre, todos com 7 letras, 22–65 palavras e pangrama (min ${lmin}, max ${lmax})`);
+  ok(df === 0 && data.days * 3 > data.pubN + 1000, `${data.days * 3 - data.pubN} desafios dos dias futuros, todos com 7 letras, 40–80 palavras e pangrama (min ${dmin}, max ${dmax}) (spec 021)`);
+  ok(data.pubBad === 0 && data.pubN > 0, `${data.pubN} desafios de dias já publicados, todos com pangrama e 15 palavras ou mais (min ${data.pubMin}, max ${data.pubMax}; ${data.pubFora} fora de 40–80, programação fixa)`);
   ok(data.overlap === 0, `${data.days} dias de diários e ${data.livre} desafios no Livre, sem conjunto de letras em comum (spec 008)`);
   ok(data.pinned === "obeilrs,dceiort,caeintv", "diários de 02/10/2026 continuam os mesmos (programação fixa em diarios.txt)");
   ok(data.words > 5000, `${data.words} palavras na lista`);
