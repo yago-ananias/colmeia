@@ -61,6 +61,7 @@ O nível é calculado só com os pontos das palavras (as extras contam), como fr
 ## Modos
 - **Diário:** três desafios por dia (Manhã, Tarde e Noite), iguais para todo mundo e liberados à meia-noite pelo horário do aparelho. Cada um guarda seu progresso.
 - **Onde abre** (spec 020): no mesmo dia, o jogo abre no desafio em que você parou; se ele já terminou, no próximo do dia que falta. O Livre reabre se tiver palavra achada. Dia novo abre na Manhã. Ao completar um desafio do dia, a janela oferece o próximo.
+- **Meia-noite** (spec 022): quem abriu o desafio ou jogou nos últimos 30 minutos, e já tem algo feito nele, pode terminar. O topo mostra "Noite de ontem" e o botão "Ir para hoje". O que for achado conta para o dia do desafio. Nos outros casos, os desafios de hoje abrem sozinhos. Com uma janela aberta, a troca espera ela fechar.
 - **Relâmpago:** desafio sorteado (entre os do Livre) com pelo menos 35 palavras. Começa com **75 segundos**. Cada acerto dá **2 segundos por letra** (no máximo 14) e o pangrama dá **12 segundos**. Pontuação = pontos das palavras + bônus de combo. O recorde fica salvo. O relógio para se você trocar de aba ou abrir qualquer janela (como a ajuda). Trocar de modo no meio da partida pede confirmação.
 - **Livre:** desafios sorteados sem limite. Nunca usa as letras de um desafio diário (de hoje, de outro dia ou dos próximos) e não repete letras que você já jogou no Livre, até acabarem todas. O botão "Novo desafio" troca de desafio.
 
@@ -68,9 +69,11 @@ O nível é calculado só com os pontos das palavras (as extras contam), como fr
 - **Mapa de dicas** (grátis): tabela com quantas palavras faltam por letra inicial e tamanho.
 - **Revelar início de palavra:** mostra as 2 primeiras letras e o tamanho de uma palavra que falta. No Diário e no Livre são **3 por desafio**. No Relâmpago não há limite, mas cada uma custa **5 segundos** e só pode ser pedida com mais de 6 segundos no relógio.
 - **Ver respostas** (Diário e Livre): mostra todas as palavras que faltam. Depois disso o desafio não aceita mais palavras e as dicas ficam desativadas.
+- **Desafio completo** (Diário e Livre, spec 022): as dicas e "Ver respostas" se desligam. Se você completou com extras, a lista mostra primeiro, em itálico, as palavras do desafio que faltaram. Isso não conta como respostas vistas.
 
 ## Compartilhar e sugerir
-- **Compartilhar** abre o menu de compartilhar do celular ou copia um resumo: nível, uma grade de 7 casas (uma por nível a partir de Larva; 🍯 na colmeia completa), ⭐ por pangrama e um link para o mesmo desafio.
+- **Compartilhar** abre o menu de compartilhar do celular ou copia um resumo: nível, uma grade de 7 casas (uma por nível a partir de Larva; 🍯 na colmeia completa), ⭐ por pangrama e um link para o mesmo desafio. No Diário, a data é a do desafio.
+- A janela "Colmeia completa!" do Diário e do Livre também tem o botão Compartilhar (spec 022).
 - Quem abre o link joga as mesmas letras: no Diário, se for um desafio de hoje; no Livre, se for de outro dia. No Relâmpago, o link mostra quantos pontos bater, e o relógio só começa quando a pessoa fecha o aviso.
 - **Sugerir:** quando o jogo recusa uma palavra de 4 letras ou mais com a letra central (fora da lista, plural, verbo ou pronome), aparece o botão "Sugerir". Ele abre uma sugestão pronta no GitHub do jogo (é preciso ter conta lá). Depois, a palavra aparece como "Já sugerida".
 
