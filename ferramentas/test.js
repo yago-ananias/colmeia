@@ -46,7 +46,7 @@ const ok = (cond, msg) => { console.log((cond ? "  ok   " : "  FALHOU ") + msg);
   const data = await p.evaluate(() => {
     const bit = c => 1 << (c.charCodeAt(0) - 97);
     const masks = WORDS.map(w => [...w].reduce((m, c) => m | bit(c), 0));
-    const today = Math.round((new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) - new Date(2026, 9, 1)) / 864e5) + 1;
+    const today = Math.floor((Date.now() - Date.UTC(2026, 9, 1)) / 864e5) + 1;   // em UTC, como data.py: os dois precisam concordar sobre quais dias já estão fixos
     // Regra da constituição, sempre com pangrama: Livre com 22 a 65 palavras e dias futuros com 40 a 80 (spec 021).
     // Dias que já foram ao ar ficam fixos mesmo que a lista mude (spec 008, FR-001): só precisam ter pangrama e
     // pelo menos 15 palavras. Contamos quantos estão fora da faixa 40 a 80 (a de antes da spec 021 era 22 a 65) para a mudança de lista não passar em silêncio.
