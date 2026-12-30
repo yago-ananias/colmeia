@@ -43,6 +43,9 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .modes button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 .dailies{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .dailies button{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:6px 12px;display:flex;flex-direction:column;align-items:center;line-height:1.2;min-width:92px}
+.dailies .ontem{margin:0;flex:1;display:flex;flex-direction:column;justify-content:center;line-height:1.2}
+.dailies .ontem b{white-space:nowrap;font-family:var(--display);font-size:.92rem}
+.dailies .ontem small{font-size:.72rem;color:var(--muted)}
 .dailies button b{font-family:var(--display);font-size:.92rem}
 .dailies button small{font-size:.72rem;color:var(--muted)}
 .dailies button[aria-pressed="true"]{border-color:var(--honey-text);box-shadow:inset 0 0 0 1px var(--honey-text)}   /* spec 015: --honey tem só 2:1 sobre o painel claro */
@@ -246,7 +249,7 @@ canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:30;width:100%;heigh
       </div>
       <div class="card o2">
         <div class="foundhead"><h2 id="foundtitle">Palavras encontradas</h2><button class="linkbtn" id="b-share">Compartilhar</button></div>
-        <div class="wordsbox" id="wordsbox" role="group" tabindex="0" aria-labelledby="foundtitle"><ul class="words" id="words"></ul></div><p class="empty" id="wordsempty" hidden>Forme palavras de 4 letras ou mais usando a letra central.</p>
+        <div class="wordsbox" id="wordsbox" role="group" tabindex="0" aria-labelledby="foundtitle"><ul class="words" id="words"></ul></div><p class="empty" id="wordsmiss" hidden></p><p class="empty" id="wordsempty" hidden>Forme palavras de 4 letras ou mais usando a letra central.</p>
       </div>
       <div class="card o4" id="hintcard">
         <div class="foundhead"><h2>Dicas</h2><button class="linkbtn" id="b-grid">Mostrar mapa</button></div>
@@ -373,6 +376,7 @@ const COMBO_WINDOW=12000;
 const EPOCH=new Date(2026,9,1);
 
 function dayNumber(d=new Date()){const a=new Date(d.getFullYear(),d.getMonth(),d.getDate());return Math.round((a-EPOCH)/864e5)+1}
+const dataDe=dia=>new Date(2026,9,dia).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});   // dia 1 = 01/10/2026
 function buildPuzzle(code){
   const center=code[0], letters=code.split(""), M=letters.reduce((m,c)=>m|bit(c),0), cb=bit(center);
   const valid=[];WORDS.forEach((w,i)=>{if((MASK[i]&~M)===0&&(MASK[i]&cb))valid.push(w)});
@@ -404,7 +408,8 @@ function start(mode,opts={}){
   clearInterval(timerId);timerId=null;
   document.querySelectorAll(".modes button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===mode));
   let code, saved=null, chave="";
-  if(mode==="diario"){S.day=dayNumber();S.k=opts.k!=null?opts.k:(S.k||0);chave="d"+S.day+"-"+S.k;saved=store.get(chave,null,FORMATO.progresso);code=(saved&&saved.code)||dailyCode(S.day,S.k)}
+  if(mode==="diario"){const hoje=dayNumber();S.k=opts.k!=null?opts.k:S.day===hoje?S.k||0:0;S.day=hoje;jogou=Date.now();   // dia novo começa na Manhã
+    chave="d"+S.day+"-"+S.k;saved=store.get(chave,null,FORMATO.progresso);code=(saved&&saved.code)||dailyCode(S.day,S.k)}
   else if(mode==="livre"){chave="livre";const sv=store.get(chave,null,FORMATO.progresso);
     if(opts.code){saved=sv&&sv.code===opts.code?sv:null;code=opts.code}
     else{saved=opts.fresh||!(sv&&sv.code)?null:sv;code=saved?saved.code:pickLivre()}}
@@ -439,7 +444,7 @@ function proximoDiario(dia,k){for(let i=1;i<DAILY;i++){const j=(k+i)%DAILY,sv=st
 function abrir(){
   const u=store.get("ultimo",null,FORMATO.ultimo),dia=dayNumber();
   if(!u||u.dia!==dia){start("diario");return}
-  S.k=u.k;
+  S.day=dia;S.k=u.k;
   if(u.modo==="livre"){const sv=store.get("livre",null,FORMATO.progresso);if(sv&&sv.code&&!terminou(sv,sv.code)){start("livre");return}}
   const sv=store.get("d"+dia+"-"+u.k,null,FORMATO.progresso),j=terminou(sv,(sv&&sv.code)||dailyCode(dia,u.k))?proximoDiario(dia,u.k):-1;
   start("diario",{k:j<0?u.k:j});
@@ -453,6 +458,12 @@ function markSeen(code){const v=store.get("vistos",[],FORMATO.vistos),s=setOf(co
 function renderDailies(){
   const box=$("dailies");box.hidden=S.mode!=="diario";if(box.hidden)return;
   box.innerHTML="";
+  const hoje=dayNumber();
+  if(S.day!==hoje){   // o dia virou no meio da partida (spec 022): o desafio aberto continua, e um botão leva aos de hoje
+    box.setAttribute("aria-label","Desafio de outro dia");
+    box.innerHTML=`<p class="ontem"><b>${DNAMES[S.k]} de ${S.day===hoje-1?"ontem":dataDe(S.day)}</b><small>${nPal()}/${P.list.length}</small></p><button><b>Ir para hoje</b></button>`;
+    box.querySelector("button").onclick=()=>start("diario",{k:0});return}
+  box.setAttribute("aria-label","Desafios de hoje");
   for(let k=0;k<DAILY;k++){
     let label;
     if(k===S.k)label=`<span class="rk">${rankName()} · </span>${nPal()}/${P.list.length}`;
@@ -477,7 +488,7 @@ function juntaSalvo(){
 function persist(){
   const keep={code:P.code,found:S.found,extra:S.extra,bonus:S.bonus,clues:S.clues,hintsUsed:S.hintsUsed,gaveUp:S.gaveUp};
   const ch=chaveSalva();if(!ch)return;
-  store.set(ch,keep);if(S.mode==="livre")store.set("ultimo",{modo:"livre",dia:dayNumber(),k:S.k||0});
+  store.set(ch,keep);if(S.mode==="livre")store.set("ultimo",{modo:"livre",dia:dayNumber(),k:S.day===dayNumber()?S.k||0:0});
 }
 function tick(){
   if(S.over)return;
@@ -510,6 +521,7 @@ function addLetter(c){
   if(S.over||!$("overlay").hidden)return;
   if(!P.letters.has(c)){bump($("entry"),"shake");return}
   if(S.input.length>=19)return;
+  jogou=Date.now();
   if(!S.input)clearToast();
   S.input+=c;renderEntry();sfx("tap");
   const el=document.querySelector(`.hex[data-l="${c}"]`);if(el){el.classList.add("hit");setTimeout(()=>el.classList.remove("hit"),110)}
@@ -547,11 +559,13 @@ function submit(){
     track("nivel",{modo:modeName(),nivel:RANKS[after][0],palavras:S.found.length});
     if(RANKS[after][0]==="Rainha")award("rainha");
     if(after>=5&&S.hintsUsed===0&&!S.gaveUp)award("semdica")}
-  if(completa()){award("completa");track("completa",{modo:modeName(),palavras:S.found.length});setTimeout(()=>{confetti();sheet(`<h2>Colmeia completa!</h2><p>${S.extra.length?`Você chegou às ${P.list.length} palavras (${S.extra.length} extra${S.extra.length>1?"s":""}).`:`Você achou todas as ${P.list.length} palavras.`}</p><div class="controls">${seguinte()}</div>`)},900)}
+  if(completa()){award("completa");track("completa",{modo:modeName(),palavras:S.found.length});const este=S;setTimeout(()=>{if(S!==este)return;confetti();sheet(`<h2>Colmeia completa!</h2><p>${S.extra.length?`Você chegou às ${P.list.length} palavras (${S.extra.length} extra${S.extra.length>1?"s":""}).`:`Você achou todas as ${P.list.length} palavras.`}${mostraFaltas()&&faltam()?` ${faltam()===1?"A palavra do desafio que faltou está":`As ${faltam()} palavras do desafio que faltaram estão`} na lista.`:""}</p><div class="controls">${seguinte()}</div>`)},900)}
 }
 // fim do desafio do dia: oferece o próximo que falta (spec 020)
-function seguinte(){const j=S.mode==="diario"?proximoDiario(S.day,S.k):-1;
-  return j<0?'<button class="btn primary" data-act="close">Fechar</button>':`<button class="btn primary" data-act="next" data-k="${j}">Ir para a ${DNAMES[j]}</button><button class="btn" data-act="close">Fechar</button>`}
+function seguinte(){const tarde=S.mode==="diario"&&S.day!==dayNumber(),j=tarde?0:S.mode==="diario"?proximoDiario(S.day,S.k):-1;
+  const fechar='<button class="btn" data-act="close">Fechar</button>';
+  if(S.mode==="relampago")return fechar.replace('"btn"','"btn primary"');
+  return (j<0?"":`<button class="btn primary" data-act="next" data-k="${j}">${tarde?"Ir para hoje":"Ir para a "+DNAMES[j]}</button>`)+`<button class="btn${j<0?" primary":""}" data-act="share">Compartilhar</button>`+fechar+'<span class="sr" id="copiado" role="status"></span>'}
 function markStreak(){
   relerStats();
   if(stats.lastDay===S.day||stats.lastDay===S.day+1)return;   // +1: outra aba já jogou o dia seguinte
@@ -563,13 +577,13 @@ function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random
 /* ---------- hints ---------- */
 function revealHint(){
   if(juntaSalvo())renderAll();
-  if(S.over||S.gaveUp)return;
+  if(S.over||S.gaveUp||completa())return;
   const left=P.list.filter(w=>!S.found.includes(w)&&!S.clues.includes(w));
   if(!left.length){toast("Sem palavras para revelar");return}
   if(S.mode==="relampago"&&S.time<=6){toast("Tempo insuficiente para uma dica");return}
   if(S.mode!=="relampago"&&S.hintsUsed>=3){toast("Você já usou as 3 dicas deste desafio");return}
   const w=left.sort((a,b)=>a.length-b.length)[Math.floor(Math.random()*Math.min(left.length,Math.ceil(left.length/2)))];
-  S.clues.push(w);S.hintsUsed++;
+  S.clues.push(w);S.hintsUsed++;jogou=Date.now();
   if(S.mode==="relampago"){S.time-=5}
   sfx("tap");renderHints();persist();track("dica",{modo:modeName()});
 }
@@ -582,6 +596,8 @@ function giveUp(){
 function base(){return S.found.concat(S.extra).reduce((s,w)=>s+points(w),0)}
 const nPal=()=>S.found.length+S.extra.length;   // spec 018: o contador soma as extras
 const completa=()=>nPal()>=P.list.length;   // spec 019: palavras do desafio + extras chegando ao total (ex.: 64 de 64) completam o desafio
+const mostraFaltas=()=>S.gaveUp||completa()&&S.mode!=="relampago";   // spec 022: completar com extras também mostra o que faltou, sem contar como desistência
+const faltam=()=>P.list.length-S.found.length;
 const extraTxt=()=>S.extra.length?` (${S.extra.length} extra${S.extra.length>1?"s":""})`:"";
 function rankIndex(){const f=P.max?base()/P.max:0;let i=0;RANKS.forEach((r,k)=>{if(f>=r[1])i=k});return i}
 function rankName(){return completa()?"Colmeia completa":RANKS[rankIndex()][0]}
@@ -622,7 +638,8 @@ function renderRank(){
   let sub;
   if(S.mode==="relampago")sub=`Recorde: ${stats.best} pts · cada palavra dá mais tempo, o combo multiplica os pontos`;
   else if(next)sub=`Faltam ${Math.ceil(next[1]*P.max)-b} pts para ${next[0]}`;
-  else sub=`Máximo do desafio: ${P.max} pts`;
+  else if(completa())sub="Desafio completo";
+  else sub=b>P.max?`Você passou dos ${P.max} pts do desafio`:`Máximo do desafio: ${P.max} pts`;   // as extras somam além do máximo
   if(S.mode==="diario")sub=`Dia ${S.day} · ${DNAMES[S.k]} · `+sub;
   $("ranksub").textContent=sub;
   $("track").setAttribute("aria-valuetext",`${rankName()}, ${b} ${b===1?"ponto":"pontos"}. ${sub}`);
@@ -631,21 +648,25 @@ function renderWords(newWord){
   const ul=$("words");
   $("foundtitle").innerHTML=`${nPal()} de ${P.list.length} palavras`+(S.extra.length?` <span class="exn">(${S.extra.length} extra${S.extra.length>1?"s":""})</span>`:"")+(P.pangrams.size?` · ${[...P.pangrams].filter(w=>S.found.includes(w)).length}/${P.pangrams.size} pangrama${P.pangrams.size>1?"s":""}`:"");
   let list=S.found.slice();
-  if(S.gaveUp)list=P.list.slice();
-  list=list.concat(S.extra).sort((a,b)=>a.localeCompare(b));
+  if(mostraFaltas())list=P.list.slice();
+  const falta=w=>!S.gaveUp&&P.valid.has(w)&&!S.found.includes(w)?0:1;   // desafio completo: as que faltaram vêm primeiro, porque a lista rola
+  list=list.concat(S.extra).sort((a,b)=>falta(a)-falta(b)||a.localeCompare(b));
+  const nf=mostraFaltas()?faltam():0;$("wordsmiss").hidden=!nf;
+  $("wordsmiss").textContent=nf===1?"Em itálico, a palavra que faltou.":`Em itálico, as ${nf} palavras que faltaram.`;
   $("wordsempty").hidden=list.length>0;$("wordsbox").hidden=!list.length;
   ul.innerHTML=list.map(w=>{const ex=S.extra.includes(w);
     const dito=(P.pangrams.has(w)?"pangrama":"")+(!ex&&!S.found.includes(w)?(P.pangrams.has(w)?", ":"")+"não encontrada":"");   // quem não vê a lista também sabe quais são pangramas e quais faltaram
     return `<li class="${P.pangrams.has(w)?"pg ":""}${ex?"ex ":S.found.includes(w)?"":"miss "}${w===newWord?"new":""}"><span>${disp(w)}${ex?'<span class="sr tag">extra</span>':""}</span>${dito?`<span class="sr tag">${dito}</span>`:""}<small>${points(w)}</small></li>`}).join("");
   const box=$("wordsbox"),nova=ul.querySelector("li.new");   // a palavra nova aparece sem o jogador precisar rolar a lista
-  if(nova&&!box.hidden){const bb=box.getBoundingClientRect(),r=nova.getBoundingClientRect();if(r.top<bb.top)box.scrollTop-=bb.top-r.top;else if(r.bottom>bb.bottom)box.scrollTop+=r.bottom-bb.bottom}
+  if(nf&&!S.gaveUp)box.scrollTop=0;
+  else if(nova&&!box.hidden){const bb=box.getBoundingClientRect(),r=nova.getBoundingClientRect();if(r.top<bb.top)box.scrollTop-=bb.top-r.top;else if(r.bottom>bb.bottom)box.scrollTop+=r.bottom-bb.bottom}
 }
 function renderHints(){
   const used=S.hintsUsed||0;
-  $("hintsub").textContent=S.mode==="relampago"?"Cada dica custa 5 segundos.":`${3-Math.min(3,used)} de 3 dicas restantes. O mapa mostra quantas palavras faltam por letra inicial e tamanho.`;
+  $("hintsub").textContent=S.mode==="relampago"?"Cada dica custa 5 segundos.":S.gaveUp?"As respostas já estão na lista de palavras.":completa()?"Desafio completo: não há mais dicas para usar.":`${3-Math.min(3,used)} de 3 dicas restantes. O mapa mostra quantas palavras faltam por letra inicial e tamanho.`;
   $("clues").innerHTML=S.clues.map(w=>`<li class="${S.found.includes(w)?"done":""}"><span aria-hidden="true">${w.slice(0,2)}${"·".repeat(w.length-2)}</span><span class="sr">Começa com ${w.slice(0,2).toUpperCase()}, ${w.length} letras${S.found.includes(w)?", já encontrada":""}</span></li>`).join("");
-  $("b-hint").disabled=S.gaveUp||(S.mode!=="relampago"&&used>=3);
-  $("b-giveup").disabled=S.gaveUp;
+  $("b-hint").disabled=S.gaveUp||completa()||(S.mode!=="relampago"&&used>=3);
+  $("b-giveup").disabled=S.gaveUp||completa();
   if(!$("grid").hidden)renderGrid();
 }
 function renderGrid(){
@@ -689,7 +710,7 @@ function clearToast(){clearTimeout(toast.t);$("toast").innerHTML=""}
 function bump(el,cls){el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)}
 let lastFocus=null;
 function sheet(html){if($("overlay").hidden)lastFocus=document.activeElement;$("sheet").innerHTML=html;$("overlay").hidden=false;document.querySelector(".app").inert=true;const h=$("sheet").querySelector("h2");if(h)h.id="sheettitle";const b=$("sheet").querySelector("button");if(b)b.focus({preventScroll:true});$("sheet").scrollTop=0}
-function closeSheet(){$("overlay").hidden=true;document.querySelector(".app").inert=false;const f=lastFocus;lastFocus=null;if(f&&f.isConnected&&f!==document.body&&f.focus)f.focus({preventScroll:true})}
+function closeSheet(){if($("overlay").hidden)return;setTimeout(checkNewDay,0);$("overlay").hidden=true;document.querySelector(".app").inert=false;const f=lastFocus;lastFocus=null;if(f&&f.isConnected&&f!==document.body&&f.focus)f.focus({preventScroll:true})}
 function help(){sheet(`<img class="mark lg-l" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IkNvbG1laWEiIHhtbG5zOmMycGE9Imh0dHA6Ly9jMnBhLm9yZy9tYW5pZmVzdCI+PG1ldGFkYXRhPjxjMnBhOm1hbmlmZXN0PkFBQVdnbXAxYldJQUFBQWVhblZ0WkdNeWNHRUFFUUFRZ0FBQXFnQTRtM0VEWXpKd1lRQUFBQlpjYW5WdFlnQUFBRWRxZFcxa1l6SnRZUUFSQUJDQUFBQ3FBRGliY1FOMWNtNDZZekp3WVRveE56VmtNV05tWWkweFpqQXlMVFJsWlRjdE9EUXlOUzB6WXpGaU5qTTFaVGMxTTJRQUFBQURsMnAxYldJQUFBQXBhblZ0WkdNeVlYTUFFUUFRZ0FBQXFnQTRtM0VEWXpKd1lTNWhjM05sY25ScGIyNXpBQUFBQUx4cWRXMWlBQUFBUkdwMWJXUmpZbTl5QUJFQUVJQUFBS29BT0p0eEUyTXljR0V1YVc1bmNtVmthV1Z1ZEM1Mk13QUFBQUFZWXpKemFLc1RYTnBzc3NYaXFHVTBnbUljL0RvQUFBQndZMkp2Y3FOcFpHTTZabTl5YldGMGJXbHRZV2RsTDNOMlp5dDRiV3hxYVc1emRHRnVZMlZKUkhnc2VHMXdPbWxwWkRwaFl6QXhOek0xTmkwNU4yRXdMVFExTWpndFlqazNaQzB4TWprME1HWmpaV1V4TkRWc2NtVnNZWFJwYjI1emFHbHdhSEJoY21WdWRFOW1BQUFCNG1wMWJXSUFBQUJCYW5WdFpHTmliM0lBRVFBUWdBQUFxZ0E0bTNFVFl6SndZUzVoWTNScGIyNXpMbll5QUFBQUFCaGpNbk5vQ3FPNXpyYnhQL0NzUlplT2gvQkFKUUFBQVpsalltOXlvbWRoWTNScGIyNXpncUptWVdOMGFXOXVhMk15Y0dFdWIzQmxibVZrYW5CaGNtRnRaWFJsY25PaGEybHVaM0psWkdsbGJuUnpnYUpqZFhKc2VDMXpaV3htSTJwMWJXSm1QV015Y0dFdVlYTnpaWEowYVc5dWN5OWpNbkJoTG1sdVozSmxaR2xsYm5RdWRqTmthR0Z6YUZnZ0cvVmNmR2lBOUVxNW1zNEFrZE5DRjNrdmk5dGN6Y2pCc05JWUZtdmN1WFdrWm1GamRHbHZibmdkWTI5dExtRnVkR2h5YjNCcFl5NWpiR0YxWkdVdWNISnZkbWxrWldScWNHRnlZVzFsZEdWeWM2RjRIMk52YlM1aGJuUm9jbTl3YVdNdWIzSnBaMmx1TFdOdmJtWnBaR1Z1WTJWbmRXNXJibTkzYm10a1pYTmpjbWx3ZEdsdmJuaG1RMnhoZFdSbElIQnliM1pwWkdWa0lIUm9hWE1nWm1sc1pTQmhkQ0IwYUdVZ2NtVnhkV1Z6ZENCdlppQmhJSFZ6WlhJZ1lXNWtJRzFoZVNCb1lYWmxJR055WldGMFpXUWdiM0lnYlc5a2FXWnBaV1FnZEdobElHWnBiR1VnWTI5dWRHVnVkSE11YlhOdlpuUjNZWEpsUVdkbGJuU2haRzVoYldWbVEyeGhkV1JsY21Gc2JFRmpkR2x2Ym5OSmJtTnNkV1JsWlBVQUFBRElhblZ0WWdBQUFFQnFkVzFrWTJKdmNnQVJBQkNBQUFDcUFEaWJjUk5qTW5CaExtaGhjMmd1WkdGMFlRQUFBQUFZWXpKemFEamoxRjMvd1ZJamFGaDErN1MvdzNRQUFBQ0FZMkp2Y3FWallXeG5abk5vWVRJMU5tTndZV1JOQUFBQUFBQUFBQUFBQUFBQUFHUm9ZWE5vV0NEalF6WHNhNlEwNGE2cVF2Mzh6S2h4eGZvTW5iWVR2cjBiOExSMFc2QjllV1J1WVcxbGJtcDFiV0ptSUcxaGJtbG1aWE4wYW1WNFkyeDFjMmx2Ym5PQm9tVnpkR0Z5ZEJpZFpteGxibWQwYUJrZUJBQUFBajVxZFcxaUFBQUFKMnAxYldSak1tTnNBQkVBRUlBQUFLb0FPSnR4QTJNeWNHRXVZMnhoYVcwdWRqSUFBQUFDRDJOaWIzS2xZMkZzWjJaemFHRXlOVFpwYzJsbmJtRjBkWEpsZUUxelpXeG1JMnAxYldKbVBTOWpNbkJoTDNWeWJqcGpNbkJoT2pFM05XUXhZMlppTFRGbU1ESXROR1ZsTnkwNE5ESTFMVE5qTVdJMk16VmxOelV6WkM5ak1uQmhMbk5wWjI1aGRIVnlaV3BwYm5OMFlXNWpaVWxFZUN4NGJYQTZhV2xrT2pBd04yWXhNbVk0TFRrME5XRXROREprWWkxaVpHVTFMVEUzTVRkallUa3hNVGhoTm5KamNtVmhkR1ZrWDJGemMyVnlkR2x2Ym5PRG9tTjFjbXg0TFhObGJHWWphblZ0WW1ZOVl6SndZUzVoYzNObGNuUnBiMjV6TDJNeWNHRXVhVzVuY21Wa2FXVnVkQzUyTTJSb1lYTm9XQ0FiOVZ4OGFJRDBTcm1hemdDUjAwSVhlUytMMjF6TnlNR3cwaGdXYTl5NWRhSmpkWEpzZUNwelpXeG1JMnAxYldKbVBXTXljR0V1WVhOelpYSjBhVzl1Y3k5ak1uQmhMbUZqZEdsdmJuTXVkakprYUdGemFGZ2dmL2czdTE3d016c0wwWGRKaVRWT2QvaG9naDk1QkZGZTVFSk1QZnpxcGJHaVkzVnliSGdwYzJWc1ppTnFkVzFpWmoxak1uQmhMbUZ6YzJWeWRHbHZibk12WXpKd1lTNW9ZWE5vTG1SaGRHRmthR0Z6YUZnZ3pUdjg0cHpQZWZGZTNMTjBBbFpJVWlQdEJNenFKckhQSnIyQTJ1Zjk2L2QwWTJ4aGFXMWZaMlZ1WlhKaGRHOXlYMmx1Wm0ralpHNWhiV1Z2UVc1MGFISnZjR2xqSUVacGJHVnpaM1psY25OcGIyNWxNUzR3TGpCcmMzQmxZMVpsY25OcGIyNWxNaTQwTGpBQUFCQTRhblZ0WWdBQUFDaHFkVzFrWXpKamN3QVJBQkNBQUFDcUFEaWJjUU5qTW5CaExuTnBaMjVoZEhWeVpRQUFBQkFJWTJKdmN0S0VXUUlTb2dFbUdDRlpBZ293Z2dJR01JSUJqYUFEQWdFQ0FoUkE1YUFLN3NJNTBMNjRnL29HUWdVOVoxVVRBREFLQmdncWhrak9QUVFEQXpCSk1SY3dGUVlEVlFRS0V3NUJiblJvY205d2FXTXNJRkJDUXpFdU1Dd0dBMVVFQXhNbFFXNTBhSEp2Y0dsaklFTnZiblJsYm5RZ1EzSmxaR1Z1ZEdsaGJITWdVbTl2ZENCRFFUQWVGdzB5TmpBNE1EY3hPRFF6TlRaYUZ3MHlPREE0TURZeE9UUXpOVFphTUVReEZ6QVZCZ05WQkFvVERrRnVkR2h5YjNCcFl5d2dVRUpETVNrd0p3WURWUVFERXlCQmJuUm9jbTl3YVdNZ1EyeGhkV1JsSUVOdmJuUmxiblFnVTJsbmJtbHVaekJaTUJNR0J5cUdTTTQ5QWdFR0NDcUdTTTQ5QXdFSEEwSUFCSmg2Q212TFVCZ0ZGTlUwdlVLbE9WdEU2ZGpkMTdMNVN1d1gwTGVtRmlzQk0zZGtkLzNjeWp4RkEzUW81UzQ2ZlgwL2loWTBWWjdtZmI5S0Y3MDN0NU9qV0RCV01BNEdBMVVkRHdFQi93UUVBd0lIZ0RBVkJnTlZIU1VFRGpBTUJnb3JCZ0VFQVlQb1hnSUJNQXdHQTFVZEV3RUIvd1FDTUFBd0h3WURWUjBqQkJnd0ZvQVV6bEhpQklGT1pGc2orT1BFejVvK25NSFhYTUl3Q2dZSUtvWkl6ajBFQXdNRFp3QXdaQUl3TVhNZEZKNEJldExMVlk3T1J1RTlub3FiYkFaT1puL2FBclh5VHdGQVpmS3JQenhGMnZQb0pOZjErVUNkZzFYR0FqQndYMXpkOVdHcVlrcW1MNVNGcXcxUXlTanIxekpmcEpNOSsxcmREd1NQTE1PUE9qS3VpWGpvVS9wVVVlRzlSd21oWTNCaFpGa05uZ0FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQVBaWVFBV3JPRVJYVjVBVUhieFVGaU54UHlBY0JJZDFWWWkxSjBKNnZBWExGRlE4OURCUnF4Ym1uemo0OUx3NWFoQ08rekVOVGg2cEZCbFRrMjJiNTNWWS9VWT08L2MycGE6bWFuaWZlc3Q+PC9tZXRhZGF0YT48dGl0bGU+Q29sbWVpYTwvdGl0bGU+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMCAwKSBzY2FsZSgxKSI+PHBvbHlsaW5lIHBvaW50cz0iODIuOTEsMzEuMDAgNTAuMDAsMTIuMDAgMTcuMDksMzEuMDAgMTcuMDksNjkuMDAgNTAuMDAsODguMDAgODIuOTEsNjkuMDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzIyMjEzQSIgc3Ryb2tlLXdpZHRoPSIxNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBvbHlnb24gcG9pbnRzPSI1MC4wMCwzNy41MCA2MC44Myw0My43NSA2MC44Myw1Ni4yNSA1MC4wMCw2Mi41MCAzOS4xNyw1Ni4yNSAzOS4xNyw0My43NSIgZmlsbD0iI0YwQTUzMSIgc3Ryb2tlPSIjRjBBNTMxIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L2c+PC9zdmc+Cg==" alt=""><img class="mark lg-d" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IkNvbG1laWEiIHhtbG5zOmMycGE9Imh0dHA6Ly9jMnBhLm9yZy9tYW5pZmVzdCI+PG1ldGFkYXRhPjxjMnBhOm1hbmlmZXN0PkFBQVdnbXAxYldJQUFBQWVhblZ0WkdNeWNHRUFFUUFRZ0FBQXFnQTRtM0VEWXpKd1lRQUFBQlpjYW5WdFlnQUFBRWRxZFcxa1l6SnRZUUFSQUJDQUFBQ3FBRGliY1FOMWNtNDZZekp3WVRwalpEZG1PRFJsTWkwMk5qSXpMVFE0WVdNdFlqZzFNeTA1T1RnNFlqa3lZVFEwTURrQUFBQURsMnAxYldJQUFBQXBhblZ0WkdNeVlYTUFFUUFRZ0FBQXFnQTRtM0VEWXpKd1lTNWhjM05sY25ScGIyNXpBQUFBQUx4cWRXMWlBQUFBUkdwMWJXUmpZbTl5QUJFQUVJQUFBS29BT0p0eEUyTXljR0V1YVc1bmNtVmthV1Z1ZEM1Mk13QUFBQUFZWXpKemFFeThseFlPV1RwRWZtWDNGYnJIWUVNQUFBQndZMkp2Y3FOcFpHTTZabTl5YldGMGJXbHRZV2RsTDNOMlp5dDRiV3hxYVc1emRHRnVZMlZKUkhnc2VHMXdPbWxwWkRwallUY3dPVFE0WkMwNE56a3dMVFEzTWpZdFlqZ3hNQzB6TlRjNU9HRm1Nelk0TW1Oc2NtVnNZWFJwYjI1emFHbHdhSEJoY21WdWRFOW1BQUFCNG1wMWJXSUFBQUJCYW5WdFpHTmliM0lBRVFBUWdBQUFxZ0E0bTNFVFl6SndZUzVoWTNScGIyNXpMbll5QUFBQUFCaGpNbk5vS0NTZ0ROQ3BVOEVmOVZrcHg4bUxGUUFBQVpsalltOXlvbWRoWTNScGIyNXpncUptWVdOMGFXOXVhMk15Y0dFdWIzQmxibVZrYW5CaGNtRnRaWFJsY25PaGEybHVaM0psWkdsbGJuUnpnYUpqZFhKc2VDMXpaV3htSTJwMWJXSm1QV015Y0dFdVlYTnpaWEowYVc5dWN5OWpNbkJoTG1sdVozSmxaR2xsYm5RdWRqTmthR0Z6YUZnZ1g4dVUrbGJZam9CTzUxWDliWW5wN1JKUGRpSXhQaTVnYzlkY1M0eENsMktrWm1GamRHbHZibmdkWTI5dExtRnVkR2h5YjNCcFl5NWpiR0YxWkdVdWNISnZkbWxrWldScWNHRnlZVzFsZEdWeWM2RjRIMk52YlM1aGJuUm9jbTl3YVdNdWIzSnBaMmx1TFdOdmJtWnBaR1Z1WTJWbmRXNXJibTkzYm10a1pYTmpjbWx3ZEdsdmJuaG1RMnhoZFdSbElIQnliM1pwWkdWa0lIUm9hWE1nWm1sc1pTQmhkQ0IwYUdVZ2NtVnhkV1Z6ZENCdlppQmhJSFZ6WlhJZ1lXNWtJRzFoZVNCb1lYWmxJR055WldGMFpXUWdiM0lnYlc5a2FXWnBaV1FnZEdobElHWnBiR1VnWTI5dWRHVnVkSE11YlhOdlpuUjNZWEpsUVdkbGJuU2haRzVoYldWbVEyeGhkV1JsY21Gc2JFRmpkR2x2Ym5OSmJtTnNkV1JsWlBVQUFBRElhblZ0WWdBQUFFQnFkVzFrWTJKdmNnQVJBQkNBQUFDcUFEaWJjUk5qTW5CaExtaGhjMmd1WkdGMFlRQUFBQUFZWXpKemFLZi9ZRmpuSEgxa1dlTEpiYjdlT2tjQUFBQ0FZMkp2Y3FWallXeG5abk5vWVRJMU5tTndZV1JOQUFBQUFBQUFBQUFBQUFBQUFHUm9ZWE5vV0NDbmkvZjBrbVNwNURzK1ExZklwcHNtK0dNeHFyZmt4YUV3cy9EdThoNmR6R1J1WVcxbGJtcDFiV0ptSUcxaGJtbG1aWE4wYW1WNFkyeDFjMmx2Ym5PQm9tVnpkR0Z5ZEJpZFpteGxibWQwYUJrZUJBQUFBajVxZFcxaUFBQUFKMnAxYldSak1tTnNBQkVBRUlBQUFLb0FPSnR4QTJNeWNHRXVZMnhoYVcwdWRqSUFBQUFDRDJOaWIzS2xZMkZzWjJaemFHRXlOVFpwYzJsbmJtRjBkWEpsZUUxelpXeG1JMnAxYldKbVBTOWpNbkJoTDNWeWJqcGpNbkJoT21Oa04yWTROR1V5TFRZMk1qTXRORGhoWXkxaU9EVXpMVGs1T0RoaU9USmhORFF3T1M5ak1uQmhMbk5wWjI1aGRIVnlaV3BwYm5OMFlXNWpaVWxFZUN4NGJYQTZhV2xrT2pnMk5UUTRNMkkyTFdRek9HWXROREl4TnkxaU1qSmpMVE0wTURWaFlUUm1Nemc0WkhKamNtVmhkR1ZrWDJGemMyVnlkR2x2Ym5PRG9tTjFjbXg0TFhObGJHWWphblZ0WW1ZOVl6SndZUzVoYzNObGNuUnBiMjV6TDJNeWNHRXVhVzVuY21Wa2FXVnVkQzUyTTJSb1lYTm9XQ0JmeTVUNlZ0aU9nRTduVmYxdGllbnRFazkySWpFK0xtQnoxMXhMakVLWFlxSmpkWEpzZUNwelpXeG1JMnAxYldKbVBXTXljR0V1WVhOelpYSjBhVzl1Y3k5ak1uQmhMbUZqZEdsdmJuTXVkakprYUdGemFGZ2doWXNzYzM2b3piNFlTR3FGNis0VWp1TEl0cDdOWks0TFcwL3RHS3gvUS95aVkzVnliSGdwYzJWc1ppTnFkVzFpWmoxak1uQmhMbUZ6YzJWeWRHbHZibk12WXpKd1lTNW9ZWE5vTG1SaGRHRmthR0Z6YUZnZ05TVTBMWW1Cckw2S2VmeHJkeUFxUTZTK1NHWkh6UzhEb1NHRkRyREVEQ1YwWTJ4aGFXMWZaMlZ1WlhKaGRHOXlYMmx1Wm0ralpHNWhiV1Z2UVc1MGFISnZjR2xqSUVacGJHVnpaM1psY25OcGIyNWxNUzR3TGpCcmMzQmxZMVpsY25OcGIyNWxNaTQwTGpBQUFCQTRhblZ0WWdBQUFDaHFkVzFrWXpKamN3QVJBQkNBQUFDcUFEaWJjUU5qTW5CaExuTnBaMjVoZEhWeVpRQUFBQkFJWTJKdmN0S0VXUUlTb2dFbUdDRlpBZ293Z2dJR01JSUJqYUFEQWdFQ0FoUkE1YUFLN3NJNTBMNjRnL29HUWdVOVoxVVRBREFLQmdncWhrak9QUVFEQXpCSk1SY3dGUVlEVlFRS0V3NUJiblJvY205d2FXTXNJRkJDUXpFdU1Dd0dBMVVFQXhNbFFXNTBhSEp2Y0dsaklFTnZiblJsYm5RZ1EzSmxaR1Z1ZEdsaGJITWdVbTl2ZENCRFFUQWVGdzB5TmpBNE1EY3hPRFF6TlRaYUZ3MHlPREE0TURZeE9UUXpOVFphTUVReEZ6QVZCZ05WQkFvVERrRnVkR2h5YjNCcFl5d2dVRUpETVNrd0p3WURWUVFERXlCQmJuUm9jbTl3YVdNZ1EyeGhkV1JsSUVOdmJuUmxiblFnVTJsbmJtbHVaekJaTUJNR0J5cUdTTTQ5QWdFR0NDcUdTTTQ5QXdFSEEwSUFCSmg2Q212TFVCZ0ZGTlUwdlVLbE9WdEU2ZGpkMTdMNVN1d1gwTGVtRmlzQk0zZGtkLzNjeWp4RkEzUW81UzQ2ZlgwL2loWTBWWjdtZmI5S0Y3MDN0NU9qV0RCV01BNEdBMVVkRHdFQi93UUVBd0lIZ0RBVkJnTlZIU1VFRGpBTUJnb3JCZ0VFQVlQb1hnSUJNQXdHQTFVZEV3RUIvd1FDTUFBd0h3WURWUjBqQkJnd0ZvQVV6bEhpQklGT1pGc2orT1BFejVvK25NSFhYTUl3Q2dZSUtvWkl6ajBFQXdNRFp3QXdaQUl3TVhNZEZKNEJldExMVlk3T1J1RTlub3FiYkFaT1puL2FBclh5VHdGQVpmS3JQenhGMnZQb0pOZjErVUNkZzFYR0FqQndYMXpkOVdHcVlrcW1MNVNGcXcxUXlTanIxekpmcEpNOSsxcmREd1NQTE1PUE9qS3VpWGpvVS9wVVVlRzlSd21oWTNCaFpGa05uZ0FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQVBaWVFKS1dPbWRTUjdaUGJ3TVRtaHUvYkEzOW9rcHBwaXFOdGc1WmkwUVkwdTRCaEhwcncwcExkTXYzQ3gzWTAreXZZTjgvbXBDVTRtTkIxTU51R3VwZWtFdz08L2MycGE6bWFuaWZlc3Q+PC9tZXRhZGF0YT48dGl0bGU+Q29sbWVpYTwvdGl0bGU+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMCAwKSBzY2FsZSgxKSI+PHBvbHlsaW5lIHBvaW50cz0iODIuOTEsMzEuMDAgNTAuMDAsMTIuMDAgMTcuMDksMzEuMDAgMTcuMDksNjkuMDAgNTAuMDAsODguMDAgODIuOTEsNjkuMDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0VDRUFGNCIgc3Ryb2tlLXdpZHRoPSIxNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBvbHlnb24gcG9pbnRzPSI1MC4wMCwzNy41MCA2MC44Myw0My43NSA2MC44Myw1Ni4yNSA1MC4wMCw2Mi41MCAzOS4xNyw1Ni4yNSAzOS4xNyw0My43NSIgZmlsbD0iI0YwQTUzMSIgc3Ryb2tlPSIjRjBBNTMxIiBzdHJva2Utd2lkdGg9IjQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L2c+PC9zdmc+Cg==" alt=""><h2>Como jogar</h2>
  <ul><li>Forme palavras com <b>4 letras ou mais</b> usando as letras da colmeia.</li>
  <li>A <b>letra central</b> precisa estar em todas as palavras. As letras podem se repetir.</li>
@@ -709,14 +730,14 @@ function shareText(){
   if(S.mode==="relampago"){const p=base()+S.bonus;
     return `Colmeia Relâmpago ⚡ ${p} pts\n${nPal()} palavra${nPal()===1?"":"s"}${extraTxt()}${stars}\nConsegue mais? ${siteUrl()}?c=${P.code}&m=relampago&p=${p}`}
   let g="";const ri=rankIndex();for(let i=1;i<=7;i++)g+=i<=ri?"🟨":i===7&&full?"🍯":"⬜";
-  const date=new Date().toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});
+  const date=dataDe(S.day||dayNumber());
   const extra=(S.hintsUsed?` · ${S.hintsUsed} dica${S.hintsUsed>1?"s":""}`:"")+(S.gaveUp?" · respostas vistas":"");
   return `${S.mode==="diario"?`Colmeia ${date} · ${DNAMES[S.k]}`:"Colmeia Livre"}\n${rankName()} ${g}${stars}\n${nPal()}/${P.list.length} palavras${extraTxt()} · ${base()} pts${extra}\nJogue este desafio: ${siteUrl()}?c=${P.code}`;
 }
-async function share(){
+async function share(naJanela){
   const txt=shareText();
   if(navigator.share&&matchMedia("(pointer: coarse)").matches){try{await navigator.share({text:txt});track("compartilhar",{modo:modeName(),via:"menu"});return}catch(e){if(e&&e.name==="AbortError")return}}
-  try{await navigator.clipboard.writeText(txt);toast("Resultado copiado");track("compartilhar",{modo:modeName(),via:"copia"})}
+  try{await navigator.clipboard.writeText(txt);if(naJanela&&!$("overlay").hidden&&$("copiado")){const b=$("sheet").querySelector('[data-act="share"]');b.textContent="Copiado!";$("copiado").textContent="Resultado copiado"}else toast("Resultado copiado");track("compartilhar",{modo:modeName(),via:"copia"})}
   catch(e){track("compartilhar",{modo:modeName(),via:"janela"});sheet(`<h2>Copie seu resultado</h2><pre style="white-space:pre-wrap">${txt.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</pre><div class="controls"><button class="btn" data-act="close">Fechar</button></div>`)}
 }
 /* sugestão de palavra: abre uma issue pronta no repositório do jogo */
@@ -767,7 +788,7 @@ document.querySelectorAll(".modes button").forEach(b=>b.addEventListener("click"
   if(S.mode===m&&m!=="relampago")return;
   start(m,{fresh:false})}));
 $("b-del").onclick=del;$("b-enter").onclick=submit;$("b-shuffle").onclick=doShuffle;
-$("b-hint").onclick=revealHint;$("b-giveup").onclick=giveUp;$("b-help").onclick=help;$("b-share").onclick=share;
+$("b-hint").onclick=revealHint;$("b-giveup").onclick=giveUp;$("b-help").onclick=help;$("b-share").onclick=()=>share();
 $("b-new").onclick=()=>start("livre",{fresh:true});
 $("b-grid").onclick=()=>{const g=$("grid");g.hidden=!g.hidden;$("b-grid").textContent=g.hidden?"Mostrar mapa":"Esconder mapa";if(!g.hidden)renderGrid()};
 function applyTheme(t){if(t)document.documentElement.setAttribute("data-theme",t);else document.documentElement.removeAttribute("data-theme")}
@@ -783,12 +804,13 @@ $("overlay").addEventListener("click",e=>{
   const act=e.target.dataset&&e.target.dataset.act;
   if(e.target===$("overlay")&&!(S.mode==="relampago"&&S.over)){closeSheet();return}
   if(!act)return;
+  if(act==="share"){share(true);return}   // a janela continua aberta, com o botão do próximo desafio
   closeSheet();
   if(act==="again")start("relampago");
   else if(act==="daily")start("diario");
   else if(act==="leave")start(e.target.dataset.mode,{fresh:false});
-  else if(act==="next")start("diario",{k:+e.target.dataset.k});
-  else if(act==="reveal"){juntaSalvo();S.gaveUp=true;persist();renderAll();track("desistiu",{modo:modeName(),palavras:S.found.length})}
+  else if(act==="next"){const virou=S.day!==dayNumber();start("diario",{k:virou?0:+e.target.dataset.k});if(virou)toast("Chegaram os desafios de hoje",true)}   // janela aberta desde ontem: vai para a Manhã de hoje
+  else if(act==="reveal"){juntaSalvo();S.gaveUp=true;jogou=Date.now();persist();renderAll();track("desistiu",{modo:modeName(),palavras:S.found.length})}
   else if(act==="suggest"){track("sugestao",{motivo:e.target.dataset.r||"-"});const v=store.get("sugeridas",[],FORMATO.sugeridas),w=e.target.dataset.w;if(!v.includes(w)){v.push(w);store.set("sugeridas",v.slice(-200))}toast("Obrigado pela sugestão!")}
 });
 // Enter e Espaço acionam o botão com foco só quando o foco chegou nele pelo Tab e nada foi digitado depois (spec 013).
@@ -807,7 +829,16 @@ document.addEventListener("keydown",e=>{
   else if((e.key||"").length===1){const c=norm(e.key);if(/^[a-z]$/.test(c)){porTab=false;addLetter(c)}}
 });
 setInterval(()=>{if(S.mode!=="relampago")renderCombo()},200);
-function checkNewDay(){if(S.mode==="diario"&&dayNumber()!==S.day){start("diario",{k:0});toast("Chegaram os desafios de hoje",true)}}
+/* virada do dia (spec 022): com uma janela aberta, espera ela fechar; quem jogou há pouco termina o desafio aberto; senão, abre os de hoje */
+const PAUSA=30*60e3;let jogou=0,avisouDia=0;   // jogou: hora em que o desafio foi aberto ou da última letra, dica ou resposta vista
+function checkNewDay(){
+  const hoje=dayNumber();
+  if(S.mode!=="diario"||hoje===S.day||!$("overlay").hidden)return;
+  const temJogo=S.input||nPal()||S.hintsUsed||S.gaveUp;
+  if(temJogo&&jogou&&Date.now()-jogou<PAUSA){
+    if(avisouDia!==hoje){avisouDia=hoje;renderDailies();toast("Virou o dia! Termine com calma",true)}return}
+  start("diario",{k:0});toast("Chegaram os desafios de hoje",true);
+}
 /* outra aba gravou, ou esta aba voltou a aparecer: mostra o que está salvo (spec 020) */
 function sincroniza(){relerStats();renderStats();if(juntaSalvo())renderAll()}
 addEventListener("storage",e=>{if(e.key==="colmeia:stats"||e.key==="colmeia:"+chaveSalva())sincroniza()});

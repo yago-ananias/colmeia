@@ -658,6 +658,90 @@ const ok = (cond, msg) => { console.log((cond ? "  ok   " : "  FALHOU ") + msg);
     await t.c.close();
   }
 
+  console.log("Meia-noite e fim do desafio (spec 022)");
+  {
+    // relógio de mentira: 28/12/2026, na hora pedida
+    const abre = async (hora, opts = {}) => {
+      const c = await browser.newContext({ viewport: { width: 1200, height: 900 }, ...opts });
+      const q = await c.newPage(); q.on("pageerror", e => errors.push(e.message)); await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+      await q.clock.install({ time: new Date(2026, 11, 28, ...hora) });
+      await q.addInitScript(() => localStorage.setItem("colmeia:seenHelp", "true"));
+      await q.goto(url); await q.clock.runFor(200); return { c, q };
+    };
+    const D = 89;   // dia 1 = 01/10/2026, então 28/12 = dia 89
+    const letras = q => q.$$eval(".hex", h => h.map(x => x.dataset.l).join(""));
+    const palavras = q => q.evaluate(() => { const L = new Set([...document.querySelectorAll(".hex")].map(h => h.dataset.l)), c = document.querySelector(".hex.center").dataset.l, cabe = w => w.includes(c) && [...w].every(x => L.has(x)); return { W: WORDS.filter(cabe), E: EXTRA.filter(cabe) }; });
+    const joga = async (q, ws) => { for (const w of ws) { await q.keyboard.type(w); await q.keyboard.press("Enter"); } await q.clock.runFor(100); };
+    const texto = (q, s) => q.$eval(s, e => e.textContent), linha = q => texto(q, "#ranksub");
+    const salvo = (q, k) => q.evaluate(k => JSON.parse(localStorage.getItem("colmeia:" + k)), k);
+    const copia = q => q.evaluate(() => { navigator.clipboard.writeText = async t => { window.__txt = t; }; });
+
+    // no meio da Noite, o dia vira: o desafio continua e a palavra digitada fica
+    let { c, q } = await abre([23, 58]);
+    await q.click("#dailies button:nth-child(3)"); let P = await palavras(q); const antes = await letras(q);
+    await joga(q, P.W.slice(0, 2)); await q.keyboard.type(P.W[2].slice(0, 3)); await q.clock.runFor(150e3);
+    ok((await linha(q)).startsWith(`Dia ${D} · Noite`) && await letras(q) === antes && await texto(q, "#entry") === P.W[2].slice(0, 3), "meia-noite no meio da Noite: o desafio e a palavra digitada continuam");
+    ok(/Noite de ontem/.test(await texto(q, "#dailies")) && /Ir para hoje/.test(await texto(q, "#dailies")), `o topo diz de que dia é e leva aos de hoje (${await texto(q, "#dailies")})`);
+    await q.keyboard.type(P.W[2].slice(3)); await q.keyboard.press("Enter"); await q.clock.runFor(100);
+    ok((await salvo(q, "d" + D + "-2")).found.length === 3 && !(await salvo(q, "d" + (D + 1) + "-2")), "palavra achada depois da meia-noite vai para o desafio de ontem");
+    await copia(q); await q.click("#b-share"); await q.clock.runFor(100);
+    ok(/28\/12 · Noite/.test(await q.evaluate(() => window.__txt)), "o resultado compartilhado leva a data do desafio (28/12)");
+    await q.click("#dailies button");
+    ok((await linha(q)).startsWith(`Dia ${D + 1} · Manhã`) && (await q.$$("#dailies button")).length === 3, "\"Ir para hoje\" abre a Manhã do dia novo");
+    await c.close();
+
+    // parada há mais de 30 minutos, ou sem nada feito: abre os de hoje
+    ({ c, q } = await abre([23, 20])); P = await palavras(q); await joga(q, P.W.slice(0, 2)); await q.clock.runFor(45 * 60e3);
+    ok((await linha(q)).startsWith(`Dia ${D + 1} · Manhã`), "sem jogar há mais de 30 minutos, o dia novo abre sozinho");
+    await c.close();
+    ({ c, q } = await abre([23, 59])); await q.click("#dailies button:nth-child(2)"); await q.clock.runFor(95e3);
+    ok((await linha(q)).startsWith(`Dia ${D + 1} · Manhã`), "desafio sem nenhuma jogada: o dia novo abre sozinho");
+    await c.close();
+    ({ c, q } = await abre([23, 58])); await q.click("#dailies button:nth-child(3)"); await q.click("#m-livre"); await q.clock.runFor(180e3); await q.click("#m-diario");
+    ok((await linha(q)).startsWith(`Dia ${D + 1} · Manhã`), "do Livre, depois da meia-noite, o Diário abre na Manhã");
+    await c.close();
+
+    // janela aberta na virada: nada troca por baixo dela
+    ({ c, q } = await abre([23, 20])); P = await palavras(q); await joga(q, P.W.slice(0, 2)); await q.click("#b-giveup"); await q.clock.runFor(45 * 60e3);
+    ok((await linha(q)).startsWith(`Dia ${D} · Manhã`), "com \"Ver respostas\" aberta, o desafio não troca");
+    await q.click('#sheet [data-act="reveal"]'); await q.clock.runFor(100);
+    ok((await salvo(q, "d" + D + "-0")).gaveUp && !(await salvo(q, "d" + (D + 1) + "-0")), "confirmar mostra as respostas do desafio de ontem, não do novo");
+    await c.close();
+    ({ c, q } = await abre([23, 20])); P = await palavras(q); await joga(q, P.W.slice(0, 2)); await q.click("#b-help"); await q.clock.runFor(45 * 60e3); await q.keyboard.press("Escape"); await q.clock.runFor(100);
+    ok((await linha(q)).startsWith(`Dia ${D + 1} · Manhã`), "ao fechar a janela, o dia novo abre na hora");
+    await c.close();
+
+    // completar com extras: dica desligada, palavras que faltaram na lista, sem contar como respostas vistas
+    ({ c, q } = await abre([12, 0], { viewport: { width: 390, height: 664 } })); P = await palavras(q); const M = P.W.length, nE = Math.min(P.E.length, 5);
+    await q.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), ["colmeia:d" + D + "-0", { found: P.W.slice(0, M - nE), extra: P.E.slice(0, nE - 1), bonus: 0, clues: [], hintsUsed: 1, gaveUp: false }]);
+    await q.reload(); await q.clock.runFor(200);
+    ok(!(await q.$eval("#b-hint", b => b.disabled)) && await q.$eval("#wordsmiss", e => e.hidden) && !(await q.$$("#words li.miss")).length, `falta 1 (${await texto(q, "#foundtitle")}): dica ligada e nada revelado`);
+    await joga(q, P.E.slice(nE - 1, nE)); await q.clock.runFor(1100);
+    const f = await texto(q, "#sheet");
+    ok(/Colmeia completa/.test(f) && f.includes(`As ${nE} palavras do desafio que faltaram estão na lista`), `a janela avisa quantas palavras faltaram (${nE})`);
+    ok((await q.$$("#words li.miss")).length === nE && await q.$$eval("#words li", (l, n) => l.slice(0, n).every(x => x.classList.contains("miss")), nE) && await q.$eval("#wordsbox", e => e.scrollTop) === 0 && (await texto(q, "#wordsmiss")).includes(`as ${nE} palavras`), "a lista mostra primeiro, em itálico, as palavras que faltaram, com legenda");
+    ok(await q.$eval("#b-hint", b => b.disabled) && await q.$eval("#b-giveup", b => b.disabled) && /Desafio completo/.test(await texto(q, "#hintsub")), "dica e \"Ver respostas\" desligadas");
+    ok(/Desafio completo/.test(await linha(q)) && !/Máximo/.test(await linha(q)), `a linha do nível não fala mais em máximo (${await linha(q)})`);
+    ok((await salvo(q, "d" + D + "-0")).gaveUp === false, "completar não conta como respostas vistas");
+    // compartilhar na janela: copia, e a janela continua aberta
+    await q.evaluate(() => Object.defineProperty(navigator, "share", { value: undefined, configurable: true })); await copia(q);
+    const b = await q.$$eval("#sheet .btn", l => l.map(x => x.textContent).join(", "));
+    ok(b === "Ir para a Tarde, Compartilhar, Fechar", `botões da janela: ${b}`);
+    ok(await q.evaluate(() => { const s = document.querySelector("#sheet"); return s.scrollWidth <= s.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), "a janela com três botões cabe no celular");
+    await q.click('#sheet [data-act="share"]'); await q.clock.runFor(100);
+    const tx = await q.evaluate(() => window.__txt);
+    ok(/🍯/.test(tx) && !/respostas vistas/.test(tx) && /Copiado!/.test(await texto(q, "#sheet")) && !(await q.$eval("#overlay", e => e.hidden)), "Compartilhar na janela copia o resultado completo e deixa a janela aberta");
+    await q.click('#sheet [data-act="next"]');
+    ok((await linha(q)).startsWith(`Dia ${D} · Tarde`), "depois de compartilhar, \"Ir para a Tarde\" funciona");
+    await c.close();
+
+    // celular baixo com o aviso do dia: Enviar continua visível
+    ({ c, q } = await abre([23, 58], { viewport: { width: 360, height: 640 } })); P = await palavras(q); await joga(q, P.W.slice(0, 2)); await q.clock.runFor(150e3);
+    const fundo = await q.$eval("#b-enter", e => Math.round(e.getBoundingClientRect().bottom));
+    ok(/de ontem/.test(await texto(q, "#dailies")) && fundo <= 640 && await q.evaluate(() => document.documentElement.scrollWidth) <= 360, `360×640 com o aviso do dia: Enviar visível (termina em ${fundo}px)`);
+    await c.close();
+  }
+
   console.log("Métricas de uso (spec 009)");
   {
     // versão do site: com a tag do Umami (aqui um script vazio) e um umami.track de mentira que só anota
@@ -750,7 +834,7 @@ const ok = (cond, msg) => { console.log((cond ? "  ok   " : "  FALHOU ") + msg);
     await t.pg.click("#b-share"); await t.pg.waitForTimeout(300);
     r = await t.erros();
     const tudo = JSON.stringify(r);
-    ok(r.length === 1 && r[0].tipo === "promessa" && /shareText@\d+:\d+/.test(r[0].erro), "promessa rejeitada é registrada" + (r.length ? ": " + tudo : ""));
+    ok(r.length === 1 && r[0].tipo === "promessa" && /(dataDe|shareText)@\d+:\d+/.test(r[0].erro), "promessa rejeitada é registrada" + (r.length ? ": " + tudo : ""));
     ok(!/maria|x\.y|\?q=|fbclid|ABC123456|1234567|file:|colmeia-test/.test(tudo) && !tudo.includes(centro.repeat(2)), "nenhum dado pessoal, endereço ou texto digitado vai junto");
     await t.c.close();
 
