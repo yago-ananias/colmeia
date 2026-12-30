@@ -1,5 +1,6 @@
 <!--
 Sync Impact Report
+Version: 1.2.3 → 1.2.4 (2026-12-30, spec 021): PATCH. Princípio V: os dias futuros do Diário passam a ter de 40 a 80 palavras; o Livre continua com 22 a 65.
 Version: 1.2.2 → 1.2.3 (2026-10-12, spec 019): PATCH. Princípio II: as extras também contam para a conclusão do desafio (palavras do desafio + extras = total); ficam fora só de "Ver respostas", das dicas e da sequência de dias.
 Version: 1.2.1 → 1.2.2 (2026-10-12, spec 018): PATCH. Princípio II: as extras entram no contador de palavras; ficam fora só da conclusão do desafio e de "Ver respostas".
 Version: 1.2.0 → 1.2.1 (2026-10-04, spec 016, correção da auditoria): PATCH. Princípio V registra a exceção dos dias já publicados (spec 008, FR-007).
@@ -56,10 +57,10 @@ nos temas claro e escuro. Animações respeitam "reduzir movimento" e o foco do 
 
 ### V. Testado antes de publicar
 Toda mudança na lógica (validação de palavras, pontuação, sorteio dos desafios, persistência) passa
-pelo teste automatizado em `ferramentas/test.js` antes de publicar. Todo desafio do Livre e dos
-dias futuros tem entre 22 e 65 palavras e pelo menos um pangrama. Dias que já foram ao ar ficam fixos mesmo
+pelo teste automatizado em `ferramentas/test.js` antes de publicar. Todo desafio tem pelo menos
+um pangrama; os do Livre têm entre 22 e 65 palavras e os dos dias futuros, entre 40 e 80 (spec 021). Dias que já foram ao ar ficam fixos mesmo
 que a lista mude (spec 008) e só precisam de pangrama e 15 palavras ou mais; o teste informa quantos saíram
-da faixa 22 a 65.
+da faixa 40 a 80.
 
 ## Restrições Técnicas
 
@@ -80,4 +81,4 @@ Esta constituição vale acima de qualquer outra prática do projeto. Mudanças 
 arquivo, subir a versão (MAJOR para remover ou redefinir princípio, MINOR para adicionar, PATCH para
 ajuste de texto) e conferir se specs e planos abertos continuam de acordo.
 
-**Version**: 1.2.3 | **Ratified**: 2026-10-02 | **Last Amended**: 2026-10-12
+**Version**: 1.2.4 | **Ratified**: 2026-10-02 | **Last Amended**: 2026-12-30
